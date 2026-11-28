@@ -13,8 +13,10 @@ namespace MDWMBlurGlassExt
 	effectType g_type{ effectType::Blur };
 
 	wuc::CompositionSurfaceBrush g_materialTextureBrush{ nullptr };
-	// DWMLiquidGlass: the edge light and sheen of the LiquidGlass material (nullptr when both are off)
+	// DWMLiquidGlass: the edge light and sheen, and the lens mask, of the LiquidGlass material
+	// (each nullptr when off)
 	wuc::CompositionSurfaceBrush g_liquidGlassEdgeBrush{ nullptr };
+	wuc::CompositionSurfaceBrush g_liquidGlassLensMask{ nullptr };
 	bool g_liquidGlassEdgeBrushReady{ false };
 	std::chrono::steady_clock::time_point g_currentTimeStamp{};
 	std::unordered_map<DWORD, wuc::CompositionBrush> g_backdropActiveBrushMap{};
@@ -108,12 +110,13 @@ namespace MDWMBlurGlassExt
 		return noiceBrush;
 	}
 
-	// DWMLiquidGlass: drawn with DWM's own Direct2D device, as the Acrylic noise texture above
+	// DWMLiquidGlass: drawn with DWM's own Direct2D device, as the Acrylic noise texture above; also
+	// draws the lens mask (g_liquidGlassLensMask)
 	wuc::CompositionSurfaceBrush GetOrCreateLiquidGlassEdgeBrush() try
 	{
 		if (g_liquidGlassEdgeBrushReady)
 			return g_liquidGlassEdgeBrush;
-		g_liquidGlassEdgeBrushReady = true; // a failure costs the edge light and sheen, and is not retried
+		g_liquidGlassEdgeBrushReady = true; // a failure costs the edge light, sheen and lens, and is not retried
 		com_ptr<DCompPrivate::IDCompositionDesktopDevicePartner> dcompDevice{ nullptr };
 		copy_from_abi(dcompDevice, DWM::CDesktopManager::s_pDesktopManagerInstance->GetDCompositionInteropDevice());
 		auto compositor{ dcompDevice.as<wuc::Compositor>() };
@@ -125,6 +128,7 @@ namespace MDWMBlurGlassExt
 			)
 		);
 		g_liquidGlassEdgeBrush = LiquidGlassBrush::CreateEdgeLight(compositor, graphicsDevice, g_configData.lgEdgeLight, g_configData.lgSheen);
+		g_liquidGlassLensMask = g_configData.lgLens > 0.f ? LiquidGlassBrush::CreateLensMask(compositor, graphicsDevice, g_configData.lgLensWidth) : nullptr;
 		return g_liquidGlassEdgeBrush;
 	}
 	catch (...)
@@ -264,14 +268,18 @@ namespace MDWMBlurGlassExt
 			// (Until this case existed, LiquidGlass fell through to the flat colour below: tinted,
 			// but not blurred.)
 			const float amount{ policy ? glassOpacity : static_cast<float>((color >> 24) & 0xFF) / 255.f };
+			// first, as it also draws g_liquidGlassLensMask (argument order is unspecified)
+			const auto edgeBrush{ GetOrCreateLiquidGlassEdgeBrush() };
 			brush = LiquidGlassBrush::Create(
 				compositor,
 				MakeWinrtColor(color, true),
 				amount,
 				g_configData.customBlurAmount,
 				g_configData.lgSaturation,
-				GetOrCreateLiquidGlassEdgeBrush(),
-				g_configData.lgLuminosity
+				edgeBrush,
+				g_configData.lgLuminosity,
+				g_liquidGlassLensMask,
+				g_configData.lgLens
 			);
 			break;
 		}
@@ -299,6 +307,7 @@ namespace MDWMBlurGlassExt
 		g_backdropInactiveBrushMap.clear();
 		g_materialTextureBrush = nullptr;
 		g_liquidGlassEdgeBrush = nullptr;
+		g_liquidGlassLensMask = nullptr;
 		g_liquidGlassEdgeBrushReady = false;
 	}
 
@@ -310,8 +319,9 @@ namespace MDWMBlurGlassExt
 		}
 
 		g_type = g_configData.effectType;
-		// the edge light and sheen are drawn from the settings
+		// the edge light, sheen and lens mask are drawn from the settings
 		g_liquidGlassEdgeBrush = nullptr;
+		g_liquidGlassLensMask = nullptr;
 		g_liquidGlassEdgeBrushReady = false;
 		// mica is not available in windows 10
 		if (os::buildNumber < 22000 && g_type == effectType::Mica)

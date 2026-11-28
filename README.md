@@ -28,8 +28,8 @@ where they were measured against screen recordings of iOS 27 (glass slider near 
 |---|---|
 | Changes | Title bars and frames that Windows draws itself: File Explorer, Notepad, Control Panel, Paint, Task Manager and other classic Win32 apps |
 | Does not change | Apps that draw their own title bar (browsers, VS Code, most Store / WinUI apps); the content inside windows, which apps paint opaque |
-| The material | A blur of what is behind the window, a saturation boost, its brightness evened out towards the glass colour (so a white page behind dark glass, or a dark one behind light glass, does not turn the glass a muddy grey), the glass colour mixed over it, a hairline of light on the top edge and a soft sheen below it |
-| Not yet | **Refraction.** Windows.UI.Composition, which this step uses, cannot run custom shaders, so the bent, mirrored band along the rim that defines Liquid Glass is not there. Step 2 would add it inside DWM's own blur code |
+| The material | A blur of what is behind the window, a saturation boost, its brightness evened out towards the glass colour (so a white page behind dark glass, or a dark one behind light glass, does not turn the glass a muddy grey), the glass colour mixed over it, a hairline of light on the top edge and a soft sheen below it, and a lens along the top edge: in a band about 9 px high, what is behind is only lightly blurred and squeezed towards the edge, so the rim reads as the clearer, light-bending edge of a slab of glass |
+| Not yet | **Per-pixel refraction.** Windows.UI.Composition, which this step uses, cannot run custom shaders, and the 2D transform it offers only takes a backdrop (or its blur) as input: the lens is one uniform squeeze in a masked band, along the top edge only (the brush does not know the window's width or height), not the curved, mirrored rim of liquid-glass-windows. Step 2 would add that inside DWM's own blur code |
 
 ## Safety
 
@@ -81,6 +81,8 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 | Edge light | the hairline along the top edge | 60 % | 19 % |
 | Even brightness | how far the brightness of what is behind is pulled to the glass colour's, keeping its colours (like Windows' Acrylic) | 60 % | (none) |
 | Sheen from the top edge | a soft light that fades out over 20 px below the edge | 18 % | (none) |
+| Lens at the top edge | how strongly the band along the top edge squeezes what is behind towards the edge (100 % = from three times further in); 0 turns the lens off | 60 % | (none) |
+| Lens width | the height of that band, pixels | 9 | (none) |
 
 The defaults were chosen by eye in `tools\preview` over a desktop of windows, text and wallpaper. The
 values measured on iOS (glass slider near "More Clear") look clear on iOS because refraction and
@@ -144,7 +146,8 @@ source):
   `Section/BackdropMaterials.*` also has a LiquidGlass backdrop, but that older pipeline is not used)
   and its settings `lgSaturation`, `lgEdgeLight`.
   It is the default; the measured colours are the default glass colours. Later: the luminosity and
-  sheen layers (`lgLuminosity`, `lgSheen`) and defaults chosen in the preview.
+  sheen layers (`lgLuminosity`, `lgSheen`), the lens along the top edge (`lgLens`, `lgLensWidth`,
+  `Effects/Transform2DEffect.hpp`), and defaults chosen in the preview.
 - Own names for the DLL, the exe, the sign-in task, the mutexes and the DWM message windows, so it never
   talks to DWMBlurGlass; refuses to load next to it.
 - Safety fixes: DWM functions missing from the symbols are skipped instead of being hooked at the start of

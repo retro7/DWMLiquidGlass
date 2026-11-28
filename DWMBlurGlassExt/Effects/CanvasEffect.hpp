@@ -167,6 +167,11 @@ namespace MDWMBlurGlassExt
 			// DWMLiquidGlass: all 20 values (value.m[0] alone is only the first row)
 			return winrt::Windows::Foundation::PropertyValue::CreateSingleArray(winrt::array_view<const float>{ &value.m[0][0], 20u }).as<winrt::Windows::Foundation::IPropertyValue>();
 		}
+		auto BoxValue(const D2D1_MATRIX_3X2_F& value)
+		{
+			// DWMLiquidGlass: the six values of a 2D affine transform
+			return winrt::Windows::Foundation::PropertyValue::CreateSingleArray(winrt::array_view<const float>{ &value._11, 6u }).as<winrt::Windows::Foundation::IPropertyValue>();
+		}
 		template <size_t size>
 		auto BoxValue(float(&value)[size])
 		{

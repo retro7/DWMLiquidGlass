@@ -223,6 +223,16 @@ namespace MDWMBlurGlass
 			cfgData.lgLuminosity = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
 		});
 
+		GetCfgValueInternal(L"lgLens",
+		{
+			cfgData.lgLens = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
+		});
+
+		GetCfgValueInternal(L"lgLensWidth",
+		{
+			cfgData.lgLensWidth = (float)std::clamp(_wtof(value.data()), 0.0, 24.0);
+		});
+
 		GetCfgValueInternal(L"lgSheen",
 		{
 			cfgData.lgSheen = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
@@ -289,6 +299,8 @@ namespace MDWMBlurGlass
 				{ L"lgEdgeLight", make_wstring(cfg.lgEdgeLight) },
 				{ L"lgLuminosity", make_wstring(cfg.lgLuminosity) },
 				{ L"lgSheen", make_wstring(cfg.lgSheen) },
+				{ L"lgLens", make_wstring(cfg.lgLens) },
+				{ L"lgLensWidth", make_wstring(cfg.lgLensWidth) },
 				{ L"overrideAccent", make_wstring(cfg.overrideAccent) },
 				{ L"occlusionCulling", make_wstring(cfg.scaleOptimizer) },
 				{ L"disableOnBattery", make_wstring(cfg.disableOnBattery) },

@@ -88,6 +88,12 @@ namespace MDWMBlurGlass
 			{ L"Sheen from the top edge", 0, 50, L"%",
 				[](const ConfigData& c) { return (int)std::lround(c.lgSheen * 100); },
 				[](ConfigData& c, int v) { c.lgSheen = v / 100.f; } },
+			{ L"Lens at the top edge (bends what is behind)", 0, 100, L"%",
+				[](const ConfigData& c) { return (int)std::lround(c.lgLens * 100); },
+				[](ConfigData& c, int v) { c.lgLens = v / 100.f; } },
+			{ L"Lens width", 2, 20, L"px",
+				[](const ConfigData& c) { return (int)std::lround(c.lgLensWidth); },
+				[](ConfigData& c, int v) { c.lgLensWidth = (float)v; } },
 		};
 		constexpr int kSliderCount = (int)std::size(kSliders);
 

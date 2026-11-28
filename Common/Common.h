@@ -91,6 +91,8 @@ namespace MDWMBlurGlass
 		float lgEdgeLight = 0.6f;     // hairline of light along the top edge (0 = off)
 		float lgLuminosity = 0.6f;    // pull the brightness of what is behind to the glass colour's (0 = off)
 		float lgSheen = 0.18f;        // soft light fading down from the top edge (0 = off)
+		float lgLens = 0.6f;          // lens along the top edge: how strongly it squeezes what is behind (0 = off)
+		float lgLensWidth = 9.f;      // height of the lens band, pixels
 
 		COLORREF activeTextColor = 0xFF000000;
 		COLORREF inactiveTextColor = 0xFFB4B4B4;

@@ -49,6 +49,7 @@ namespace
 	wuc::CompositionGraphicsDevice g_graphics{ nullptr };
 	wuc::Desktop::DesktopWindowTarget g_target{ nullptr };
 	winrt::com_ptr<ID2D1Device> g_d2dDevice;
+	wuc::CompositionSurfaceBrush g_lensMask{ nullptr };
 
 	winrt::Windows::UI::Color ToColor(COLORREF c)
 	{
@@ -157,7 +158,7 @@ namespace
 	{
 		const float titleHeight = 32 * scale;
 		COLORREF c = dark ? cfg.activeBlendColorDark : cfg.activeBlendColor;
-		auto glass = MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity);
+		auto glass = MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity, g_lensMask, cfg.lgLens);
 		auto frame = g_compositor.CreateContainerVisual();
 		frame.Offset({ x, y, 0 });
 		frame.Size({ w, h });
@@ -257,6 +258,7 @@ static int Run(HINSTANCE inst)
 
 	g_step = L"edge light";
 	auto edge = MDWMBlurGlassExt::LiquidGlassBrush::CreateEdgeLight(g_compositor, g_graphics, cfg.lgEdgeLight, cfg.lgSheen);
+	g_lensMask = MDWMBlurGlassExt::LiquidGlassBrush::CreateLensMask(g_compositor, g_graphics, cfg.lgLensWidth);
 	if (GetEnvironmentVariableW(L"LG_DIAG", nullptr, 0))
 	{
 		FILE* f = _wfopen(L"preview_diag.txt", L"wb");
@@ -292,10 +294,10 @@ static int Run(HINSTANCE inst)
 	// a large piece of glass, to judge the material itself
 	COLORREF c = cfg.activeBlendColorDark;
 	Sprite(root, 40 * scale, 340 * scale, 1020 * scale, 120 * scale,
-	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity));
+	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity, g_lensMask, cfg.lgLens));
 	c = cfg.activeBlendColor;
 	Sprite(root, 40 * scale, 490 * scale, 1020 * scale, 120 * scale,
-	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity));
+	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity, g_lensMask, cfg.lgLens));
 
 	ShowWindow(hwnd, SW_SHOW);
 	if (!shotPath.empty()) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);

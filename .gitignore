@@ -364,7 +364,8 @@ FodyWeavers.xsd
 /Tools
 /.sublime
 
-# DWMLiquidGlass
+# DWMLiquidGlass (upstream's /Tools rule also matches tools/ on Windows)
+!/tools/
 tools/preview/obj/
 tools/preview/*.exe
 tools/preview/preview_*.txt

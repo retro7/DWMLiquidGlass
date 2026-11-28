@@ -18,7 +18,6 @@
 #include "MHostHelper.h"
 #include "Helper/SymbolResolver.h"
 #include "Helper/Helper.h"
-#include "UIManager.h"
 #include "Common.h"
 #include "../DWMBlurGlassExt/Common/DefFunctionList.h"
 #include <TlHelp32.h>
@@ -89,6 +88,13 @@ namespace MDWMBlurGlass
 			RegCloseKey(hKey);
 		}
 		return dwValue;
+	}
+
+	// True when the original DWMBlurGlass extension is loaded in dwm.exe (its message window
+	// exists). Both hook the same DWM functions, so DWMLiquidGlass must not load next to it.
+	bool IsUpstreamDWMBlurGlassLoaded()
+	{
+		return FindWindowExW(HWND_MESSAGE, nullptr, UpstreamDWMBlurGlassNotifyClassName, nullptr) != nullptr;
 	}
 
 	HWND FindMessageWnd(DWORD pid)
@@ -210,7 +216,7 @@ namespace MDWMBlurGlass
 			{
 				KillTimer(g_hostMsgWnd, g_timerID);
 				auto ret = MessageBoxW(nullptr, L"Checked that the process is suspected to have crashed abnormally and has stopped autoloading.",
-					L"DWMBlurGlass Error", MB_ICONERROR | MB_RETRYCANCEL);
+					L"DWMLiquidGlass Error", MB_ICONERROR | MB_RETRYCANCEL);
 
 				iter->second.times = steady_clock::now().time_since_epoch();
 
@@ -229,7 +235,7 @@ namespace MDWMBlurGlass
 		std::wstring err;
 		if(!LoadDWMExtensionBase(err, id))
 		{
-			MessageBoxW(0, err.c_str(), L"DWMBlurGlass Error", MB_ICONERROR);
+			MessageBoxW(0, err.c_str(), L"DWMLiquidGlass Error", MB_ICONERROR);
 		}
 	}
 
@@ -244,7 +250,7 @@ namespace MDWMBlurGlass
 					SendMessageW(msgwnd, WM_APP + 20, (WPARAM)MHostNotifyType::Shutdown, 0);
 
 				std::wstring err;
-				UnInject(id, Utils::GetCurrentDir() + L"\\DWMBlurGlassExt.dll", err);
+				UnInject(id, Utils::GetCurrentDir() + L"\\DWMLiquidGlassExt.dll", err);
 			}
 		}
 		else if(message == WM_APP + 20 && MClientNotifyType::QueryTransparency == (MClientNotifyType)wParam)
@@ -288,7 +294,7 @@ namespace MDWMBlurGlass
 		PROCESS_INFORMATION processInformation = { nullptr };
 
 		wchar_t param[] = { L" runhost" };
-		if (CreateProcessW((Utils::GetCurrentDir() + L"\\DWMBlurGlass.exe").c_str(), param, nullptr,
+		if (CreateProcessW((Utils::GetCurrentDir() + L"\\DWMLiquidGlass.exe").c_str(), param, nullptr,
 			nullptr, FALSE, NULL, nullptr, nullptr, &startupInfo, &processInformation))
 		{
 			CloseHandle(processInformation.hProcess);
@@ -329,14 +335,31 @@ namespace MDWMBlurGlass
 		return SUCCEEDED(hr);
 	}
 
+	// DWMLiquidGlass: how many of the DWM functions the extension uses were found in the symbols
+	// of this Windows build (after LoadSymbolOffset). Missing ones are simply not hooked.
+	std::pair<size_t, size_t> MHostSymbolCoverage()
+	{
+		if (!LoadSymbolOffset())
+			return { 0, std::size(g_hookFunOffsetList) };
+		size_t found = 0;
+		for (auto offset : g_hookFunOffsetList)
+			if (offset) found++;
+		return { found, std::size(g_hookFunOffsetList) };
+	}
+
 	bool LoadDWMExtensionBase(std::wstring& err, DWORD pid)
 	{
 		if(!LoadSymbolOffset())
 		{
-			err = GetBaseLanguageString(L"symloadfail");
+			err = L"The DWM symbol offsets could not be loaded. Download the symbols first.";
 			return false;
 		}
-		const bool ret = Inject(GetProcessId(L"dwm.exe"), Utils::GetCurrentDir() + L"\\DWMBlurGlassExt.dll", err);
+		if (IsUpstreamDWMBlurGlassLoaded())
+		{
+			err = L"DWMBlurGlass is running inside DWM. Uninstall DWMBlurGlass and sign out and back in before using DWMLiquidGlass: both change the same parts of DWM.";
+			return false;
+		}
+		const bool ret = Inject(GetProcessId(L"dwm.exe"), Utils::GetCurrentDir() + L"\\DWMLiquidGlassExt.dll", err);
 		if(ret)
 		{
 			auto enumproc = [](HWND hWnd, LPARAM _pid) -> BOOL
@@ -369,7 +392,7 @@ namespace MDWMBlurGlass
 extern "C" __declspec(dllexport) DWORD64 __stdcall GetModuleOffset(size_t index)
 {
 	using namespace MDWMBlurGlass;
-	if (index < sizeof g_hookFunOffsetList)
+	if (index < std::size(g_hookFunOffsetList)) // DWMLiquidGlass: entries, not bytes
 		return g_hookFunOffsetList[index];
 	return 0;
 }

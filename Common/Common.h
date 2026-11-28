@@ -37,7 +37,8 @@ namespace MDWMBlurGlass
 		Blur,
 		Aero,
 		Acrylic,
-		Mica
+		Mica,
+		LiquidGlass // DWMLiquidGlass: CustomBlur method only
 	};
 
 	struct ConfigData
@@ -65,7 +66,8 @@ namespace MDWMBlurGlass
 		//
 
 		float blurAmount = 20.f;
-		float customBlurAmount = 20.f;
+		// DWMLiquidGlass: a light blur, as measured on iOS 27 glass (slider near More Clear)
+		float customBlurAmount = 3.f;
 		float luminosityOpacity = 0.65f;
 		float glassIntensity = 1.f;
 
@@ -77,19 +79,26 @@ namespace MDWMBlurGlass
 		float aeroAfterglowBalance = 0.43f;
 		float aeroBlurBalance = 0.49f;
 
+		// DWMLiquidGlass Liquid Glass parameters (0xAABBGGRR; alpha = how much of the glass colour
+		// covers the backdrop). Measured in liquid-glass-windows against iOS 27 recordings:
+		// dark glass is a grey of 0.124 (sRGB) over 72 % of the backdrop; light glass is an
+		// estimate (0.97 white over 61 %).
+		float lgSaturation = 1.35f;   // saturation of what is seen through the glass
+		float lgEdgeLight = 0.19f;    // hairline of light along the top edge (0 = off)
+
 		COLORREF activeTextColor = 0xFF000000;
 		COLORREF inactiveTextColor = 0xFFB4B4B4;
-		COLORREF activeBlendColor = 0x64FFFFFF;
-		COLORREF inactiveBlendColor = 0x64FFFFFF;
+		COLORREF activeBlendColor = 0x9CFAF7F7;
+		COLORREF inactiveBlendColor = 0x9CFAF7F7;
 
 		COLORREF activeTextColorDark = 0xFFFFFFFF;
 		COLORREF inactiveTextColorDark = 0xFFB4B4B4;
-		COLORREF activeBlendColorDark = 0x64000000;
-		COLORREF inactiveBlendColorDark = 0x64000000;
+		COLORREF activeBlendColorDark = 0xB8222020;
+		COLORREF inactiveBlendColorDark = 0xB8222020;
 
 
 		blurMethod blurmethod = blurMethod::CustomBlur;
-		effectType effectType = effectType::Blur;
+		effectType effectType = effectType::LiquidGlass;
 
 		bool isDefault()
 		{
@@ -119,8 +128,12 @@ namespace MDWMBlurGlass
 		udwm
 	};
 
-	auto constexpr DWMBlurGlassNotifyClassName = L"MDWMBlurGlassExtNotify";
-	auto constexpr DWMBlurGlassHostNotifyClassName = L"MDWMBlurGlassHostNotify";
+	// DWMLiquidGlass uses its own names, so it never talks to (or is mistaken for) DWMBlurGlass
+	auto constexpr DWMBlurGlassNotifyClassName = L"MDWMLiquidGlassExtNotify";
+	auto constexpr DWMBlurGlassHostNotifyClassName = L"MDWMLiquidGlassHostNotify";
+	// the message window of the original DWMBlurGlass inside dwm.exe: both hook the same DWM
+	// functions, so DWMLiquidGlass refuses to load while it is there
+	auto constexpr UpstreamDWMBlurGlassNotifyClassName = L"MDWMBlurGlassExtNotify";
 
 	namespace RAIIHelper
 	{

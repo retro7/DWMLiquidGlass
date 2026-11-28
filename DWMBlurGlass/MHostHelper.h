@@ -32,6 +32,8 @@ namespace MDWMBlurGlass
 	void StopMHostProcess();
 
 	bool LoadDWMExtensionBase(std::wstring& err, DWORD pid);
+	bool IsUpstreamDWMBlurGlassLoaded();
+	std::pair<size_t, size_t> MHostSymbolCoverage();
 
 	void MHostNotify(MHostNotifyType type, LPARAM param = 0);
 }

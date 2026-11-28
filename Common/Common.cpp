@@ -203,9 +203,19 @@ namespace MDWMBlurGlass
 
 		GetCfgValueInternal(L"effectType",
 		{
-			cfgData.effectType = (MDWMBlurGlass::effectType)std::clamp(_wtoi(value.data()), -1, 3);
+			cfgData.effectType = (MDWMBlurGlass::effectType)std::clamp(_wtoi(value.data()), -1, 4);
 			if (cfgData.blurmethod != blurMethod::CustomBlur && cfgData.effectType > effectType::Acrylic)
 				cfgData.effectType = effectType::Acrylic;
+		});
+
+		GetCfgValueInternal(L"lgSaturation",
+		{
+			cfgData.lgSaturation = (float)std::clamp(_wtof(value.data()), 0.0, 2.0);
+		});
+
+		GetCfgValueInternal(L"lgEdgeLight",
+		{
+			cfgData.lgEdgeLight = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
 		});
 
 		GetCfgValueInternal(L"crossfadeTime",
@@ -265,6 +275,8 @@ namespace MDWMBlurGlass
 				{ L"blurMethod", make_wstring((int)cfg.blurmethod) },
 				{ L"effectType", make_wstring((int)cfg.effectType) },
 				{ L"crossfadeTime", make_wstring(cfg.crossfadeTime) },
+				{ L"lgSaturation", make_wstring(cfg.lgSaturation) },
+				{ L"lgEdgeLight", make_wstring(cfg.lgEdgeLight) },
 				{ L"overrideAccent", make_wstring(cfg.overrideAccent) },
 				{ L"occlusionCulling", make_wstring(cfg.scaleOptimizer) },
 				{ L"disableOnBattery", make_wstring(cfg.disableOnBattery) },

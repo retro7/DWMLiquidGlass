@@ -89,6 +89,27 @@ namespace MDWMBlurGlassExt
 		bool onlyBlur = false;
 		HRESULT EnsureAeroBrush();
 	};
+	// DWMLiquidGlass: the Liquid Glass material of liquid-glass-windows, rebuilt from the effects
+	// Windows.UI.Composition provides (it cannot run custom shaders, so there is no refraction):
+	// a light blur, a saturation boost, the glass colour mixed over it, and a hairline of light
+	// along the top edge. Values: https://github.com/retro7/liquid-glass-windows/blob/main/docs/FIDELITY.md
+	struct CLiquidGlassResources : CBackdropResources
+	{
+		comp::CompositionSurfaceBrush edgeLightBrush{ nullptr };
+		float edgeLightStrength{ -1.f };
+
+		comp::CompositionBrush CreateBrush(
+			const comp::Compositor& compositor,
+			const winrt::Windows::UI::Color& glassColor,
+			float glassAmount,
+			float blurAmount,
+			float saturation,
+			float edgeLight
+		);
+		HRESULT EnsureEdgeLightBrush(float strength);
+		HRESULT EnsureLiquidGlassBrush();
+	};
+
 	struct CGlassReflectionResources
 	{
 		winrt::com_ptr<DCompPrivate::IDCompositionDesktopDevicePartner> interopDCompDevice{ nullptr };
@@ -138,6 +159,13 @@ namespace MDWMBlurGlassExt
 		static CAeroResources s_sharedResources;
 
 		CAeroBackdrop() { crossFadeTime = std::chrono::milliseconds{ 87 }; }
+		STDMETHOD(UpdateBackdrop)(DWM::CTopLevelWindow* topLevelWindow) override;
+		STDMETHOD(EnsureBackdropResources)() override;
+	};
+	struct CLiquidGlassBackdrop : CBackdropEffect
+	{
+		static CLiquidGlassResources s_sharedResources;
+
 		STDMETHOD(UpdateBackdrop)(DWM::CTopLevelWindow* topLevelWindow) override;
 		STDMETHOD(EnsureBackdropResources)() override;
 	};

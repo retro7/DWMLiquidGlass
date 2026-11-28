@@ -104,14 +104,29 @@ namespace MDWMBlurGlassExt
 		using namespace CommonDef;
 
 		if (g_startup) return true;
+
+		// DWMLiquidGlass: never hook next to the original DWMBlurGlass (both patch the same
+		// functions), and never hook without valid offsets for this build of DWM.
+		if (FindWindowExW(HWND_MESSAGE, nullptr, MDWMBlurGlass::UpstreamDWMBlurGlassNotifyClassName, nullptr))
+			return false;
+		if (!MHostLoadProcOffsetList())
+			return false;
+
 		g_startup = true;
 
 		g_oldExceptionFilter = SetUnhandledExceptionFilter(TopLevelExceptionFilter);
 
-		MHostLoadProcOffsetList();
-
-		CDesktopManager::s_pDesktopManagerInstance = *MHostGetProcAddress<CDesktopManager*>("CDesktopManager::s_pDesktopManagerInstance");
-		CDesktopManager::s_csDwmInstance = MHostGetProcAddress<CRITICAL_SECTION>("CDesktopManager::s_csDwmInstance");
+		{
+			auto instance = MHostGetProcAddress<CDesktopManager*>("CDesktopManager::s_pDesktopManagerInstance");
+			auto lock = MHostGetProcAddress<CRITICAL_SECTION>("CDesktopManager::s_csDwmInstance");
+			if (!instance || !*instance || !lock)
+			{
+				g_startup = false; // the symbols do not describe this DWM: change nothing
+				return false;
+			}
+			CDesktopManager::s_pDesktopManagerInstance = *instance;
+			CDesktopManager::s_csDwmInstance = lock;
+		}
 
 		if(os::buildNumber < 22000)
 		{

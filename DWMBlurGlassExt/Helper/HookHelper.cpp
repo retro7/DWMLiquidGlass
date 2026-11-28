@@ -33,7 +33,7 @@ namespace MDWMBlurGlassExt
 		if (loaded)
 			return true;
 
-		HMODULE hModule = LoadLibraryW((Utils::GetCurrentDir() + L"\\DWMBlurGlass.exe").c_str());
+		HMODULE hModule = LoadLibraryW((Utils::GetCurrentDir() + L"\\DWMLiquidGlass.exe").c_str());
 		if (!hModule) 
 			return false;
 
@@ -55,7 +55,13 @@ namespace MDWMBlurGlassExt
 				base = moduleBase_uDwm;
 			else
 				continue;
-			g_procAddress.insert({ funName, (void*)((DWORD64)base + GetModuleOffset(i)) });
+			// DWMLiquidGlass: a function missing from this build's symbols has offset 0; leave it
+			// out (MHostGetProcAddress then returns nullptr and nothing is hooked) instead of
+			// pointing it at the start of the module
+			const DWORD64 offset = GetModuleOffset(i);
+			if (!offset || !base)
+				continue;
+			g_procAddress.insert({ funName, (void*)((DWORD64)base + offset) });
 		}
 		loaded = true;
 		return true;

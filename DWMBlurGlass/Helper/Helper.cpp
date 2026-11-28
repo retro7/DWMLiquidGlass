@@ -33,7 +33,7 @@ namespace MDWMBlurGlass
 	using namespace Mui;
 	using namespace winrt;
 
-	auto constexpr g_extTaskName = L"DWMBlurGlass_Extend";
+	auto constexpr g_extTaskName = L"DWMLiquidGlass_Extend";
 
 	void EnumFiles(std::wstring_view path, std::wstring_view append, std::vector<std::wstring>& fileList)
 	{
@@ -159,7 +159,7 @@ namespace MDWMBlurGlass
 		}
 
 		//设置作者信息
-		regInfo->put_Author((BSTR)L"DWMBlurGlass");
+		regInfo->put_Author((BSTR)L"DWMLiquidGlass");
 
 		//设置登录类型和运行权限
 		com_ptr<IPrincipal> principal = nullptr;
@@ -211,7 +211,7 @@ namespace MDWMBlurGlass
 		}
 		
 		//设置程序路径和参数
-		pExecAction->put_Path((BSTR)(Utils::GetCurrentDir() + L"\\DWMBlurGlass.exe").c_str());
+		pExecAction->put_Path((BSTR)(Utils::GetCurrentDir() + L"\\DWMLiquidGlass.exe").c_str());
 		pExecAction->put_Arguments((BSTR)L"runhost");
 		
 		//设置触发器信息，包括用户登录时触发

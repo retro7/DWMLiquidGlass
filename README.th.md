@@ -108,7 +108,8 @@ build.bat
 และไม่ยอมโหลดคู่กับ DWMBlurGlass, แก้จุดเสี่ยงใน DWM (ฟังก์ชันที่หาไม่เจอเคย hook ผิดที่), แก้บั๊กใน effect, เปลี่ยนหน้าตั้งค่าเป็นหน้าต่างของเราเองที่วาดด้วย
 Direct2D แบบ Windows 11 (สว่าง/มืด, สี accent, slider ที่คลิกแล้วไปตรงนั้น, ใช้ค่าทันที), เพิ่มโปรแกรม preview, พอร์ตไป build 26300 และแก้บั๊กของ DWMBlurGlass ที่มีผลทุก build: `class_method_cast` เก็บ address
 ไว้ในตัวแปร static ทำให้ฟังก์ชันที่ signature เหมือนกันเรียกผิดตัว, ตอน extension ไม่ยอมเริ่มทำงานมันทำให้ DWM ล่ม
-(`FreeLibrary` แล้วรันต่อ) และ "หลอก" ค่า system backdrop ผิด object
+(`FreeLibrary` แล้วรันต่อ), "หลอก" ค่า system backdrop ผิด object และ `GetTitlebarGeometry` อ่านผ่าน null pointer เมื่อหน้าต่างไม่มี
+visual พื้นหลังแบบเก่า (DWM ล่มได้)
 
 ## License
 

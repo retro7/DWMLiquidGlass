@@ -187,6 +187,9 @@ source):
   - The command line and the settings window initialise COM (the Task Scheduler needs it; MiaoUI
     used to do it).
   - `GetClientAreaOffset` checks the client area's parent visual for null, as DWM does.
+  - `CTopLevelWindow::GetBorderGeometry` returned a reference to a local variable, and
+    `GetTitlebarGeometry` read through a null pointer when the window had no legacy background visual
+    (a crash inside DWM); both now return the pointer itself, `nullptr` when there is none.
 
 The original README is in [docs/upstream](docs/upstream/README.md).
 

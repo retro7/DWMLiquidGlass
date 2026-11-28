@@ -908,7 +908,8 @@ namespace MDWMBlurGlassExt::DWM
 		return brush;
 	}
 
-	CRgnGeometryProxy* const& CTopLevelWindow::GetBorderGeometry() const
+	// returns the pointer itself: it used to return a reference to the local variable below
+	CRgnGeometryProxy* CTopLevelWindow::GetBorderGeometry() const
 	{
 		CRgnGeometryProxy* geometry{ nullptr };
 
@@ -944,7 +945,8 @@ namespace MDWMBlurGlassExt::DWM
 		return geometry;
 	}
 
-	CRgnGeometryProxy* const& CTopLevelWindow::GetTitlebarGeometry() const
+	// nullptr when the window has no legacy background visual (it used to read through a null pointer then)
+	CRgnGeometryProxy* CTopLevelWindow::GetTitlebarGeometry() const
 	{
 		CRgnGeometryProxy* const* geometry{ nullptr };
 
@@ -977,7 +979,7 @@ namespace MDWMBlurGlassExt::DWM
 			}
 		}
 
-		return *geometry;
+		return geometry ? *geometry : nullptr;
 	}
 
 	bool CTopLevelWindow::HasNonClientBackground(CWindowData* data)

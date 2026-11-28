@@ -1,4 +1,4 @@
-﻿/**
+/**
  * FileName: winmain.cpp
  *
  * Copyright (C) 2024 Maplespe
@@ -18,10 +18,12 @@
  * Modified for DWMLiquidGlass: the MiaoUI interface is replaced by SettingsWindow.cpp, and the
  * product names changed so it never collides with DWMBlurGlass.
 */
+#define _CRT_SECURE_NO_WARNINGS
 #include "framework.h"
 #include "SettingsWindow.h"
 #include "Helper/Helper.h"
 #include "MHostHelper.h"
+#include "VersionHelper.h"
 #include <Knownfolders.h>
 #include <Shlobj.h>
 
@@ -70,6 +72,92 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 			            L"DWMLiquidGlass", MB_ICONWARNING | MB_TOPMOST);
 			return 0;
 		}
+	}
+
+	// command line, for scripts and testing (no window):
+	//   --status <file>     write the state (symbols, installed, running) to a text file
+	//   --download-symbols  download DWM's symbols for this build of Windows
+	//   --install           install the sign-in task and load the extension into DWM now
+	//   --uninstall         unload the extension and remove the sign-in task
+	// exit code 0 = done, 1 = failed; messages go to data\cli.log
+	if (lpCmdLine && *lpCmdLine)
+	{
+		using namespace MDWMBlurGlass;
+		std::wstring cmd = lpCmdLine;
+		cmd.erase(0, cmd.find_first_not_of(L" \t"));
+		cmd.erase(cmd.find_last_not_of(L" \t") + 1);
+		const std::wstring dir = Utils::GetCurrentDir();
+		CreateDirectoryW((dir + L"\\data").c_str(), nullptr);
+		FILE* log = _wfopen((dir + L"\\data\\cli.log").c_str(), L"a, ccs=UTF-8");
+		auto say = [&](const std::wstring& s) { if (log) { fwprintf(log, L"%ls\n", s.c_str()); fflush(log); } };
+		auto done = [&](bool ok) { say(ok ? L"ok" : L"FAILED"); if (log) fclose(log); return ok ? 0 : 1; };
+		say(L"> " + cmd);
+		if (cmd.rfind(L"--status", 0) == 0)
+		{
+			std::wstring out = cmd.size() > 9 ? cmd.substr(9) : dir + L"\\data\\status.txt";
+			if (!out.empty() && out.front() == L'"') out = out.substr(1, out.find(L'"', 1) - 1);
+			const bool symbols = MHostGetSymbolState();
+			auto [found, total] = symbols ? MHostSymbolCoverage() : std::pair<size_t, size_t>{ 0, 0 };
+			const bool running = FindWindowExW(HWND_MESSAGE, nullptr, DWMBlurGlassNotifyClassName, nullptr) != nullptr;
+			std::wstring s = L"build=" + std::to_wstring(os::buildNumber) +
+				L"\nsymbols=" + (symbols ? L"yes" : L"no") +
+				L"\nfunctions_found=" + std::to_wstring(found) + L"\nfunctions_total=" + std::to_wstring(total) +
+				L"\ninstalled=" + (IsInstallTasks() ? L"yes" : L"no") +
+				L"\nrunning_in_dwm=" + (running ? L"yes" : L"no") +
+				L"\ndwmblurglass_loaded=" + (IsUpstreamDWMBlurGlassLoaded() ? L"yes" : L"no") + L"\n";
+			if (symbols)
+				for (const auto& name : MHostMissingFunctions())
+					s += L"missing=" + std::wstring(name.begin(), name.end()) + L"\n";
+			if (FILE* f = _wfopen(out.c_str(), L"w, ccs=UTF-8")) { fputws(s.c_str(), f); fclose(f); }
+			say(s);
+			return done(true);
+		}
+		if (cmd == L"--download-symbols")
+			return done(MHostDownloadSymbol());
+		if (cmd == L"--install" || cmd == L"--install-anyway")
+		{
+			if (IsUpstreamDWMBlurGlassLoaded())
+			{
+				say(L"DWMBlurGlass is loaded in DWM; not installing");
+				return done(false);
+			}
+			if (!MHostGetSymbolState())
+			{
+				say(L"symbols missing; run --download-symbols first");
+				return done(false);
+			}
+			// DWM functions missing from this build's symbols usually mean a Windows build the code
+			// does not know yet; loading anyway risks crashing DWM
+			const auto missing = MHostMissingFunctions();
+			if (!missing.empty() && cmd != L"--install-anyway")
+			{
+				say(std::to_wstring(missing.size()) + L" DWM functions are missing on this build of Windows; not installing (use --install-anyway to override)");
+				for (const auto& name : missing)
+					say(L"  missing " + std::wstring(name.begin(), name.end()));
+				return done(false);
+			}
+			const std::wstring cfgPath = dir + L"\\data\\config.ini";
+			if (GetFileAttributesW(cfgPath.c_str()) == INVALID_FILE_ATTRIBUTES)
+				ConfigData::SaveToFile(cfgPath, ConfigData{});
+			std::wstring err;
+			if (!InstallScheduledTasks(err))
+			{
+				say(L"InstallScheduledTasks: " + err);
+				return done(false);
+			}
+			RunMHostProcess();
+			return done(true);
+		}
+		if (cmd == L"--uninstall")
+		{
+			std::wstring err;
+			StopMHostProcess();
+			const bool ok = DeleteScheduledTasks(err);
+			if (!ok) say(L"DeleteScheduledTasks: " + err);
+			return done(ok);
+		}
+		say(L"unknown command");
+		return done(false);
 	}
 
 	HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMLiquidGlass_");

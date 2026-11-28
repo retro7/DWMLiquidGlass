@@ -441,7 +441,7 @@ namespace MDWMBlurGlass
 		{
 			if (_wcsicmp(pe.szExeFile, name.data()) == 0)
 			{
-				if (name == L"dwmblurglass.exe" && pe.th32ProcessID == GetCurrentProcessId())
+				if (pe.th32ProcessID == GetCurrentProcessId()) // DWMLiquidGlass: never this process
 					continue;
 				return pe.th32ProcessID;
 			}

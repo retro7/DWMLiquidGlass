@@ -34,6 +34,7 @@ namespace MDWMBlurGlass
 	bool LoadDWMExtensionBase(std::wstring& err, DWORD pid);
 	bool IsUpstreamDWMBlurGlassLoaded();
 	std::pair<size_t, size_t> MHostSymbolCoverage();
+	std::vector<std::string> MHostMissingFunctions();
 
 	void MHostNotify(MHostNotifyType type, LPARAM param = 0);
 }

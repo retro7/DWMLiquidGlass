@@ -12,6 +12,13 @@ where they were measured against screen recordings of iOS 27 (glass slider near 
 > **Status: experimental, step 1.** It builds and the material renders correctly in the preview
 > program, but it has **not yet been run inside DWM**. Try it in a virtual machine or on a spare PC
 > first.
+>
+> **Windows builds.** The code comes from DWMBlurGlass 2.3.1, which supports Windows 10 2004 to Windows 11
+> 24H2. On build **26300** (checked 2026-11-28) 19 of the 124 DWM functions it changes no longer exist
+> under the same names: `CCustomBlur` was replaced by `CBlurRenderingGraph`, `CText` is gone, and
+> `CTopLevelWindow::GetBorderMargins` and a few others were removed or moved. Install refuses on such a
+> build (the settings window warns, `--install` stops) because loading would very likely crash DWM.
+> `tools\symcheck` searches the downloaded symbols for where a function went.
 
 ## What it does, and what it does not
 
@@ -70,6 +77,18 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 | Light glass: colour over the backdrop | the same for light mode (white 0.97) | 61 % (estimate) |
 | Saturation | of what is seen through the glass | 135 % |
 | Edge light | the hairline along the top edge | 19 % |
+
+### Command line
+
+`DWMLiquidGlass.exe` also works without its window (run as administrator; messages go to `data\cli.log`):
+
+| Command | Does |
+|---|---|
+| `--status [file]` | writes the build, symbol coverage, the missing functions and whether it is installed / running |
+| `--download-symbols` | downloads DWM's symbols for this build |
+| `--install` | installs the sign-in task and loads the extension; refuses if DWM functions are missing |
+| `--install-anyway` | the same, without that check |
+| `--uninstall` | unloads the extension and removes the task |
 
 ## Build
 

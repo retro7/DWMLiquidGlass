@@ -369,3 +369,6 @@ tools/preview/obj/
 tools/preview/*.exe
 tools/preview/preview_*.txt
 tools/preview/*.png
+tools/symcheck/*.exe
+tools/symcheck/*.obj
+tools/symcheck/*.dll

@@ -157,9 +157,11 @@ namespace MDWMBlurGlass
 		{
 			const bool symbols = MHostGetSymbolState();
 			std::wstring line1 = L"Windows build " + std::to_wstring(os::buildNumber) + L"  ·  DWM symbols: ";
+			size_t missing = 0;
 			if (symbols)
 			{
 				auto [found, total] = MHostSymbolCoverage();
+				missing = total - found;
 				line1 += std::to_wstring(found) + L" of " + std::to_wstring(total) + L" functions found";
 			}
 			else
@@ -174,6 +176,9 @@ namespace MDWMBlurGlass
 				warning = L"DWMBlurGlass is running inside DWM. Uninstall it and sign out and back in first: both change the same parts of DWM.";
 			else if (!symbols)
 				warning = L"Download the DWM symbols first (from Microsoft's symbol server).";
+			else if (missing)
+				warning = std::to_wstring(missing) + L" DWM functions are missing: this build of Windows is probably not supported yet. "
+				          L"Installing could crash DWM.";
 			SetText(IDC_WARNING, warning);
 
 			EnableWindow(GetDlgItem(g.hwnd, IDC_DOWNLOAD), !g.busy);
@@ -187,6 +192,18 @@ namespace MDWMBlurGlass
 			{
 				RefreshStatus();
 				return;
+			}
+			const auto missing = MHostMissingFunctions();
+			if (!missing.empty())
+			{
+				std::wstring text = std::to_wstring(missing.size()) + L" of the DWM functions DWMLiquidGlass changes were not found in "
+					L"the symbols of this build of Windows (" + std::to_wstring(os::buildNumber) + L"), for example:\n\n";
+				for (size_t i = 0; i < missing.size() && i < 8; i++)
+					text += L"   " + std::wstring(missing[i].begin(), missing[i].end()) + L"\n";
+				text += L"\nThis usually means a Windows build this version does not support yet, and loading it into DWM "
+					L"could crash DWM (the screen flashes black and may keep doing so).\n\nInstall anyway?";
+				if (MessageBoxW(g.hwnd, text.c_str(), L"DWMLiquidGlass", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
+					return;
 			}
 			SlidersToConfig();
 			SaveConfig(); // DWM reads it as soon as the extension loads

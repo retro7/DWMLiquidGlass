@@ -304,14 +304,21 @@ namespace MDWMBlurGlass
 
 	void StopMHostProcess()
 	{
+		// DWMLiquidGlass: the host is the process that owns the host message window (shared section),
+		// not "any process with this name", which could be the settings window or DWMBlurGlass
+		DWORD pid = 0;
+		if (g_hostMsgWnd && IsWindow(g_hostMsgWnd))
+			GetWindowThreadProcessId(g_hostMsgWnd, &pid);
+
 		SendMessageW(g_hostMsgWnd, WM_APP + 20, (WPARAM)1, 0);
 
-		if (auto pid = GetProcessId(L"dwmblurglass.exe"))
+		if (pid && pid != GetCurrentProcessId())
 		{
-			HANDLE hProcess = OpenProcess(PROCESS_ALL_ACCESS, FALSE, pid);
+			HANDLE hProcess = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
 			if (!hProcess)
 				return;
-			TerminateProcess(hProcess, 0);
+			if (WaitForSingleObject(hProcess, 2000) == WAIT_TIMEOUT) // it normally exits by itself
+				TerminateProcess(hProcess, 0);
 			CloseHandle(hProcess);
 		}
 	}
@@ -333,6 +340,18 @@ namespace MDWMBlurGlass
 			return false;
 		hr = g_symResolver.Walk(L"uDwm.dll", "*!*", symPath, SymCallback_uDwm);
 		return SUCCEEDED(hr);
+	}
+
+	// DWMLiquidGlass: names of the DWM functions not found in this build's symbols (after LoadSymbolOffset)
+	std::vector<std::string> MHostMissingFunctions()
+	{
+		std::vector<std::string> missing;
+		if (!LoadSymbolOffset())
+			return missing;
+		for (size_t i = 0; i < MDWMBlurGlassExt::g_hookFunList.size(); ++i)
+			if (!g_hookFunOffsetList[i])
+				missing.push_back((MDWMBlurGlassExt::g_hookFunList[i].first == dwmcore ? "dwmcore!" : "udwm!") + std::string(MDWMBlurGlassExt::g_hookFunList[i].second));
+		return missing;
 	}
 
 	// DWMLiquidGlass: how many of the DWM functions the extension uses were found in the symbols

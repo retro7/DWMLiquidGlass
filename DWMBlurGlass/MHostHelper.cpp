@@ -345,10 +345,11 @@ namespace MDWMBlurGlass
 	// DWMLiquidGlass: names of the DWM functions not found in this build's symbols (after
 	// LoadSymbolOffset). With neededOnly, only those this build of Windows needs: several are
 	// used only on older builds or have a replacement (g_hookFunNeeds in DefFunctionList.h).
-	std::vector<std::string> MHostMissingFunctions(bool neededOnly)
+	// Without reload, it reads the table the last call loaded instead of walking the symbols again.
+	std::vector<std::string> MHostMissingFunctions(bool neededOnly, bool reload)
 	{
 		std::vector<std::string> missing;
-		if (!LoadSymbolOffset())
+		if (reload && !LoadSymbolOffset())
 			return missing;
 		auto isFound = [](LPCSTR name)
 		{

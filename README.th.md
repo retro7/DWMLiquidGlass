@@ -59,7 +59,9 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 2. รัน `DWMLiquidGlass.exe` (จะขอสิทธิ์ administrator)
 3. กด **Download symbols**: ไฟล์ symbol สาธารณะของ DWM สำหรับ Windows รุ่นนี้จะถูกโหลดจาก symbol server ของ Microsoft มาไว้ที่ `data\symbols` แล้วบรรทัดสถานะจะบอกว่าหาฟังก์ชันของ DWM เจอกี่ตัว
 4. กด **Install** งานตอน sign-in จะเริ่ม host ซึ่งโหลด `DWMLiquidGlassExt.dll` เข้า DWM
-5. ปรับ slider แล้วกด **Apply** ปุ่ม **Defaults** คืนค่าเริ่มต้น
+5. ปรับ slider: ค่าจะถูกบันทึกและใช้ทันทีหลังหยุดเลื่อนครู่หนึ่ง แถบชื่อของหน้าตั้งค่าเองจะแสดงผลให้ดู ปุ่ม **Defaults** คืนค่าเริ่มต้น
+   คลิกที่ slider ตรงไหนก็กระโดดไปตรงนั้น ใช้ล้อเมาส์หรือปุ่มลูกศรเลื่อนทีละขั้นได้ (Tab เลื่อนไปมาระหว่างปุ่ม)
+   หน้าต่างใช้โหมดสว่าง/มืดและสี accent ตาม Windows
 
 | ค่าตั้ง | ความหมาย | ค่าเริ่มต้น | ที่วัดจาก iOS 27 |
 |---|---|---|---|
@@ -103,8 +105,8 @@ build.bat
 ## สิ่งที่เปลี่ยนจาก DWMBlurGlass
 
 รายการเต็มอยู่ใน [README.md](README.md#changes-from-dwmblurglass) สรุปคือ เพิ่มวัสดุ LiquidGlass, ใช้ชื่อของตัวเองทั้งหมด
-และไม่ยอมโหลดคู่กับ DWMBlurGlass, แก้จุดเสี่ยงใน DWM (ฟังก์ชันที่หาไม่เจอเคย hook ผิดที่), แก้บั๊กใน effect, เปลี่ยนหน้าตั้งค่าเป็นหน้าต่าง Win32
-เล็กๆ, เพิ่มโปรแกรม preview, พอร์ตไป build 26300 และแก้บั๊กของ DWMBlurGlass ที่มีผลทุก build: `class_method_cast` เก็บ address
+และไม่ยอมโหลดคู่กับ DWMBlurGlass, แก้จุดเสี่ยงใน DWM (ฟังก์ชันที่หาไม่เจอเคย hook ผิดที่), แก้บั๊กใน effect, เปลี่ยนหน้าตั้งค่าเป็นหน้าต่างของเราเองที่วาดด้วย
+Direct2D แบบ Windows 11 (สว่าง/มืด, สี accent, slider ที่คลิกแล้วไปตรงนั้น, ใช้ค่าทันที), เพิ่มโปรแกรม preview, พอร์ตไป build 26300 และแก้บั๊กของ DWMBlurGlass ที่มีผลทุก build: `class_method_cast` เก็บ address
 ไว้ในตัวแปร static ทำให้ฟังก์ชันที่ signature เหมือนกันเรียกผิดตัว, ตอน extension ไม่ยอมเริ่มทำงานมันทำให้ DWM ล่ม
 (`FreeLibrary` แล้วรันต่อ) และ "หลอก" ค่า system backdrop ผิด object
 

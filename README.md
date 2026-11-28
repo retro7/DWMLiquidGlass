@@ -70,7 +70,10 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 3. Press **Download symbols**: DWM's public symbols for your build of Windows come from Microsoft's
    symbol server into `data\symbols`. The status line then shows how many of the DWM functions were found.
 4. Press **Install**. A sign-in task starts the host, which loads `DWMLiquidGlassExt.dll` into DWM.
-5. Adjust the sliders and press **Apply**. **Defaults** puts back the default look.
+5. Adjust the sliders: changes are saved and applied a moment after you stop moving one, and the
+   settings window's own title bar shows them. **Defaults** puts back the default look. A click on a
+   slider moves it there; the mouse wheel and the arrow keys step it (Tab moves between controls).
+   The window follows the Windows light or dark mode and the accent colour.
 
 | Setting | Meaning | Default | Measured on iOS 27 |
 |---|---|---|---|
@@ -156,8 +159,11 @@ source):
 - Effect fixes: effects now report their number of properties (they reported their number of inputs),
   missing properties are reported instead of throwing across COM, the colour-matrix effect passes all 20
   values and lives in the extension's namespace.
-- The MiaoUI settings interface is replaced by a small Win32 window (`DWMBlurGlass/SettingsWindow.cpp`),
-  so no UI library is needed; the optional VC-LTL and import-helper packages were dropped. The original
+- The MiaoUI settings interface is replaced by a small window of our own (`DWMBlurGlass/SettingsWindow.cpp`),
+  drawn with Direct2D and DirectWrite in the style of Windows 11 (light or dark, the accent colour,
+  cards, its own buttons and sliders; changes apply as they are made; the DWM status is checked on a
+  thread of its own so the window opens at once), so no UI library is needed; the optional VC-LTL and
+  import-helper packages were dropped. The original
   interface sources (`MainWindow`, `UIManager`, `Page`, `Extend`, `pugixml`, `uiproject`, `Languagefiles`)
   are still in the tree, unchanged and not built, to keep merging from DWMBlurGlass easy.
 - `tools/preview`: the material in an ordinary window.

@@ -12,9 +12,9 @@ where they were measured against screen recordings of iOS 27 (glass slider near 
 > **Status: experimental, step 1.** Tested inside DWM on Windows 11 build **26300.10075** (28 November
 > 2026): the material appears on classic title bars, normal and maximized (checked over a known picture:
 > stripes behind the title bar come out as smooth frosted glass, as in `tools\preview`), and DWM stayed
-> up through opening, maximizing, minimizing, restoring and closing windows. Not tested yet: dark mode, live
-> previews (taskbar thumbnails, Alt+Tab), and other builds of Windows. Try it in a virtual machine or on
-> a spare PC first.
+> up through opening, maximizing, minimizing, restoring and closing windows, in light and dark mode. Not
+> tested yet: live previews (taskbar thumbnails, Alt+Tab), and other builds of Windows. Try it in a
+> virtual machine or on a spare PC first.
 >
 > **Windows builds.** The code comes from DWMBlurGlass 2.3.1 (Windows 10 2004 to Windows 11 24H2) and
 > was ported to build 26300, where DWM changed: see [Build 26300](#build-26300). The settings window and
@@ -65,7 +65,8 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 
 ## Install
 
-1. Build (below), or put the release files in a folder such as `C:\Program Files\DWMLiquidGlass`.
+1. Download the zip from [Releases](https://github.com/retro7/DWMLiquidGlass/releases) (or build it,
+   below) and unpack it into a folder such as `C:\Program Files\DWMLiquidGlass`.
 2. Run `DWMLiquidGlass.exe` (it asks for administrator rights).
 3. Press **Download symbols**: DWM's public symbols for your build of Windows come from Microsoft's
    symbol server into `data\symbols`. The status line then shows how many of the DWM functions were found.

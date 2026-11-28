@@ -10,9 +10,9 @@ DWMLiquidGlass เป็น**เวอร์ชันดัดแปลงขอ
 
 > **สถานะ: ทดลอง ขั้นที่ 1** ทดสอบใน DWM จริงแล้วบน Windows 11 build **26300.10075** (28 พ.ย. 2026)
 > วัสดุขึ้นบนแถบชื่อแบบดั้งเดิม ทั้งหน้าต่างปกติและขยายเต็มจอ (ตรวจบนภาพที่รู้ว่าข้างหลังเป็นอะไร: ลายทางหลังแถบชื่อกลายเป็นกระจกฝ้าเรียบ
-> เหมือนใน `tools\preview`) และ DWM ไม่ล่มตลอดการเปิด ขยาย ย่อ คืนขนาด และปิดหน้าต่าง
+> เหมือนใน `tools\preview`) และ DWM ไม่ล่มตลอดการเปิด ขยาย ย่อ คืนขนาด และปิดหน้าต่าง ทั้งในโหมดสว่างและโหมดมืด
 > (รุ่นแรกๆ ใส่วัสดุไว้ในโค้ดส่วนที่ DWMBlurGlass 2.3.1 ไม่ได้ใช้แล้ว ใน DWM จึงออกมาเป็นสีเรียบๆ ไม่เบลอ แก้แล้ว)
-> ที่ยังไม่ได้ทดสอบ: โหมดมืด, ภาพตัวอย่างหน้าต่าง (thumbnail บน taskbar, Alt+Tab) และ Windows รุ่นอื่น
+> ที่ยังไม่ได้ทดสอบ: ภาพตัวอย่างหน้าต่าง (thumbnail บน taskbar, Alt+Tab) และ Windows รุ่นอื่น
 > ควรลองใน virtual machine หรือเครื่องสำรองก่อน
 >
 > **รุ่น Windows** โค้ดมาจาก DWMBlurGlass 2.3.1 (Windows 10 2004 ถึง Windows 11 24H2) และพอร์ตมาที่ build 26300
@@ -55,7 +55,7 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 
 ## ติดตั้ง
 
-1. Build (ด้านล่าง) หรือวางไฟล์ release ในโฟลเดอร์ เช่น `C:\Program Files\DWMLiquidGlass`
+1. ดาวน์โหลด zip จาก [Releases](https://github.com/retro7/DWMLiquidGlass/releases) (หรือ build เอง ด้านล่าง) แล้วแตกไฟล์ไว้ในโฟลเดอร์ เช่น `C:\Program Files\DWMLiquidGlass`
 2. รัน `DWMLiquidGlass.exe` (จะขอสิทธิ์ administrator)
 3. กด **Download symbols**: ไฟล์ symbol สาธารณะของ DWM สำหรับ Windows รุ่นนี้จะถูกโหลดจาก symbol server ของ Microsoft มาไว้ที่ `data\symbols` แล้วบรรทัดสถานะจะบอกว่าหาฟังก์ชันของ DWM เจอกี่ตัว
 4. กด **Install** งานตอน sign-in จะเริ่ม host ซึ่งโหลด `DWMLiquidGlassExt.dll` เข้า DWM

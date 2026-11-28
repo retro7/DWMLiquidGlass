@@ -301,7 +301,11 @@ namespace MDWMBlurGlassExt
 	{
 		// GetClientBlurVisual() somtimes cannot work in ClonedVisual
 		// so here we use the original offset get from CTopLevelWindow::UpdateClientBlur
-		auto margins{ GetSrcWindow()->GetClientAreaContainerParentVisual()->GetMargins()};
+		// DWMLiquidGlass: DWM itself checks this visual for null (CTopLevelWindow::UpdateClientBlur)
+		auto parent{ GetSrcWindow()->GetClientAreaContainerParentVisual() };
+		if (!parent)
+			return {};
+		auto margins{ parent->GetMargins() };
 		return { margins->cxLeftWidth, margins->cyTopHeight };
 	}
 

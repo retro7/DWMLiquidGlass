@@ -369,10 +369,19 @@ namespace MDWMBlurGlassExt::CustomBackdrop
 				oldSystemBackdropType = *reinterpret_cast<DWORD*>(reinterpret_cast<ULONG_PTR>(data) + 204);
 				*reinterpret_cast<DWORD*>(reinterpret_cast<ULONG_PTR>(data) + 204) = 0;
 			}
-			if (os::buildNumber >= 26100)
+			// DWMLiquidGlass: the system backdrop type that UpdateNCAreaBackground reads is a field of
+			// the window (CTopLevelWindow + 0x320, as in IsSystemBackdropApplied), not of its data:
+			// checked on 26300. DWMBlurGlass changed DWORD 200 of CWindowData here, and put it back
+			// from 22H2 on although it only changed it from 24H2 on.
+			DWORD* systemBackdropType{ nullptr };
+			if (os::buildNumber >= os::w11_b26300)
+				systemBackdropType = &reinterpret_cast<DWORD*>(This)[200];
+			else if (os::buildNumber >= 26100)
+				systemBackdropType = &reinterpret_cast<DWORD*>(data)[200];
+			if (systemBackdropType)
 			{
-				oldSystemBackdropType = reinterpret_cast<DWORD*>(data)[200];
-				reinterpret_cast<DWORD*>(data)[200] = 0;
+				oldSystemBackdropType = *systemBackdropType;
+				*systemBackdropType = 0;
 			}
 
 			hr = g_funCTopLevelWindow_UpdateNCAreaBackground.call_org(This);
@@ -381,9 +390,9 @@ namespace MDWMBlurGlassExt::CustomBackdrop
 			{
 				*reinterpret_cast<DWORD*>(reinterpret_cast<ULONG_PTR>(data) + 204) = oldSystemBackdropType;
 			}
-			if (os::buildNumber >= 22621)
+			if (systemBackdropType)
 			{
-				reinterpret_cast<DWORD*>(data)[200] = oldSystemBackdropType;
+				*systemBackdropType = oldSystemBackdropType;
 			}
 
 			if (SUCCEEDED(hr))
@@ -631,17 +640,10 @@ namespace MDWMBlurGlassExt::CustomBackdrop
 			return S_OK;
 		}
 
-		DWORD oldSystemBackdropType{ 0 };
-		if (os::buildNumber >= 26100)
-		{
-			oldSystemBackdropType = reinterpret_cast<DWORD*>(data)[200];
-			reinterpret_cast<DWORD*>(data)[200] = 0;
-		}
-
-		if (os::buildNumber == 22000)
-		{
-			*reinterpret_cast<DWORD*>(reinterpret_cast<ULONG_PTR>(data) + 204) = oldSystemBackdropType;
-		}
+		// DWMLiquidGlass: DWMBlurGlass set DWORD 200 of the window data to 0 here and never put it
+		// back (and on 22000 wrote that 0 into the system backdrop type at +204). This runs after
+		// DWM has cloned the window, so changing nothing is right; see UpdateNCAreaBackground
+		// above for the field it meant.
 		if (SUCCEEDED(g_CTopLevelWindow_InitializeVisualTreeClone_HookDispatcher.return_value()))
 		{
 			CVisualManager::TryClone(This, window);

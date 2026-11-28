@@ -24,6 +24,8 @@ namespace MDWMBlurGlassExt
 	void Shutdown();
 	void Refresh(bool reload = true);
 	void RefreshAccentColor(COLORREF color);
+	// DWMLiquidGlass: one line into data\extension.log
+	void ExtLog(const std::wstring& text);
 
 	void CreateNotifyThread();
 	void CloseNotifyThread();

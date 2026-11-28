@@ -43,12 +43,16 @@ namespace MDWMBlurGlassExt
 	template<typename T>
 	T class_method_cast(void* pfun)
 	{
-		static union
-		{
-			struct { void* __pfun; };
-			T __method = nullptr;
-		} cast{ .__pfun = pfun };
-		return cast.__method;
+		// DWMLiquidGlass: DWMBlurGlass kept the converted pointer in a static variable, which a
+		// function template has once per type: every DWM function of the same signature (for
+		// example CVisual::Hide and CVisual::Unhide) then called the address of the first one used.
+		// Convert on every call instead; the rest of a wider member pointer stays zero.
+		static_assert(sizeof(T) >= sizeof(void*));
+		unsigned char storage[sizeof(T)]{};
+		memcpy(storage, &pfun, sizeof(pfun));
+		T method;
+		memcpy(&method, storage, sizeof(T));
+		return method;
 	}
 
 	template<typename T>

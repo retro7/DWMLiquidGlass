@@ -34,6 +34,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 {
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
+	// DWMLiquidGlass: the Task Scheduler (install / uninstall) is a COM API. MiaoUI, which
+	// DWMBlurGlass's interface used, initialised COM; the Win32 settings window and the command
+	// line do not, so do it here for every mode. Released when the process ends.
+	CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
 	// started by the sign-in task: watch for dwm.exe and load the extension into it
 	if (lpCmdLine && _wcsicmp(lpCmdLine, L"runhost") == 0)
 	{
@@ -106,15 +111,23 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 				L"\nrunning_in_dwm=" + (running ? L"yes" : L"no") +
 				L"\ndwmblurglass_loaded=" + (IsUpstreamDWMBlurGlassLoaded() ? L"yes" : L"no") + L"\n";
 			if (symbols)
-				for (const auto& name : MHostMissingFunctions())
+			{
+				// missing = needed on this build and not found; not_needed = not found, but used only
+				// on other builds or replaced (g_hookFunNeeds)
+				const auto needed = MHostMissingFunctions();
+				for (const auto& name : needed)
 					s += L"missing=" + std::wstring(name.begin(), name.end()) + L"\n";
+				for (const auto& name : MHostMissingFunctions(false))
+					if (std::ranges::find(needed, name) == needed.end())
+						s += L"not_needed=" + std::wstring(name.begin(), name.end()) + L"\n";
+			}
 			if (FILE* f = _wfopen(out.c_str(), L"w, ccs=UTF-8")) { fputws(s.c_str(), f); fclose(f); }
 			say(s);
 			return done(true);
 		}
 		if (cmd == L"--download-symbols")
 			return done(MHostDownloadSymbol());
-		if (cmd == L"--install" || cmd == L"--install-anyway")
+		if (cmd == L"--install")
 		{
 			if (IsUpstreamDWMBlurGlassLoaded())
 			{
@@ -126,12 +139,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 				say(L"symbols missing; run --download-symbols first");
 				return done(false);
 			}
-			// DWM functions missing from this build's symbols usually mean a Windows build the code
-			// does not know yet; loading anyway risks crashing DWM
+			// a DWM function this build needs and the symbols do not have means a Windows build the
+			// code does not know yet (the extension would refuse to start anyway)
 			const auto missing = MHostMissingFunctions();
-			if (!missing.empty() && cmd != L"--install-anyway")
+			if (!missing.empty())
 			{
-				say(std::to_wstring(missing.size()) + L" DWM functions are missing on this build of Windows; not installing (use --install-anyway to override)");
+				say(std::to_wstring(missing.size()) + L" DWM functions this build needs are missing; not installing");
 				for (const auto& name : missing)
 					say(L"  missing " + std::wstring(name.begin(), name.end()));
 				return done(false);
@@ -147,6 +160,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 			}
 			RunMHostProcess();
 			return done(true);
+		}
+		if (cmd == L"--refresh")
+		{
+			// the extension inside DWM reloads data\config.ini
+			MHostNotify(MHostNotifyType::Refresh);
+			return done(FindWindowExW(HWND_MESSAGE, nullptr, DWMBlurGlassNotifyClassName, nullptr) != nullptr);
 		}
 		if (cmd == L"--uninstall")
 		{

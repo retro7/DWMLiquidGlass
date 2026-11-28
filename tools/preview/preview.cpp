@@ -21,6 +21,7 @@
 #include <d3d11.h>
 #include <d2d1_1.h>
 #include <wincodec.h>
+#include <dwrite.h>
 #include <DispatcherQueue.h>
 #include <string>
 
@@ -31,6 +32,7 @@
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "d2d1.lib")
 #pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "dwrite.lib")
 #pragma comment(lib, "windowsapp.lib")
 #pragma comment(lib, "CoreMessaging.lib")
 #pragma comment(lib, "user32.lib")
@@ -114,21 +116,57 @@ namespace
 		return v;
 	}
 
+	// The title and the caption buttons, as Windows draws them on a title bar (Segoe UI 9 pt, the
+	// minimize / maximize / close glyphs of Segoe Fluent Icons), on a transparent surface.
+	wuc::CompositionSurfaceBrush TitleText(const wchar_t* title, float w, float h, bool dark, float scale)
+	{
+		static winrt::com_ptr<IDWriteFactory> dwrite;
+		if (!dwrite)
+			winrt::check_hresult(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(dwrite.put())));
+		auto surface = g_graphics.CreateDrawingSurface({ w, h }, winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
+		                                               winrt::Windows::Graphics::DirectX::DirectXAlphaMode::Premultiplied);
+		auto interop = surface.as<ABI::Windows::UI::Composition::ICompositionDrawingSurfaceInterop>();
+		POINT o{};
+		winrt::com_ptr<ID2D1DeviceContext> dc;
+		winrt::check_hresult(interop->BeginDraw(nullptr, IID_PPV_ARGS(dc.put()), &o));
+		dc->Clear();
+		dc->SetDpi(96.f * scale, 96.f * scale);
+		const float ox = o.x / scale, oy = o.y / scale, lw = w / scale, lh = h / scale;
+		winrt::com_ptr<ID2D1SolidColorBrush> ink;
+		winrt::check_hresult(dc->CreateSolidColorBrush(dark ? D2D1::ColorF(1, 1, 1, 1) : D2D1::ColorF(0, 0, 0, 1), ink.put()));
+		winrt::com_ptr<IDWriteTextFormat> text, icons;
+		winrt::check_hresult(dwrite->CreateTextFormat(L"Segoe UI", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 12.f, L"", text.put()));
+		winrt::check_hresult(dwrite->CreateTextFormat(L"Segoe Fluent Icons", nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, 10.f, L"", icons.put()));
+		text->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+		icons->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+		icons->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+		dc->DrawText(title, (UINT32)wcslen(title), text.get(), D2D1::RectF(ox + 12, oy, ox + lw - 150, oy + lh), ink.get());
+		const wchar_t* glyphs[3]{ L"", L"", L"" };
+		for (int i = 0; i < 3; i++)
+		{
+			const float right = ox + lw - 46.f * (2 - i);
+			dc->DrawText(glyphs[i], 1, icons.get(), D2D1::RectF(right - 46.f, oy, right, oy + lh), ink.get());
+		}
+		winrt::check_hresult(interop->EndDraw());
+		return g_compositor.CreateSurfaceBrush(surface);
+	}
+
 	// A window-like stack: glass title bar on top of an opaque client area.
 	void FakeWindow(const wuc::ContainerVisual& root, float x, float y, float w, float h, bool dark, const ConfigData& cfg,
-	                const wuc::CompositionSurfaceBrush& edge, float scale)
+	                const wuc::CompositionSurfaceBrush& edge, float scale, const wchar_t* title)
 	{
-		const float title = 32 * scale;
+		const float titleHeight = 32 * scale;
 		COLORREF c = dark ? cfg.activeBlendColorDark : cfg.activeBlendColor;
-		auto glass = MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge);
+		auto glass = MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity);
 		auto frame = g_compositor.CreateContainerVisual();
 		frame.Offset({ x, y, 0 });
 		frame.Size({ w, h });
 		auto clip = g_compositor.CreateRectangleClip(0, 0, w, h, { 8 * scale, 8 * scale }, { 8 * scale, 8 * scale }, { 0, 0 }, { 0, 0 });
 		frame.Clip(clip);
 		root.Children().InsertAtTop(frame);
-		Sprite(frame, 0, 0, w, title, glass);
-		Sprite(frame, 0, title, w, h - title, g_compositor.CreateColorBrush(dark ? winrt::Windows::UI::Color{ 255, 32, 32, 32 } : winrt::Windows::UI::Color{ 255, 249, 249, 249 }));
+		Sprite(frame, 0, 0, w, titleHeight, glass);
+		Sprite(frame, 0, 0, w, titleHeight, TitleText(title, w, titleHeight, dark, scale));
+		Sprite(frame, 0, titleHeight, w, h - titleHeight, g_compositor.CreateColorBrush(dark ? winrt::Windows::UI::Color{ 255, 32, 32, 32 } : winrt::Windows::UI::Color{ 255, 249, 249, 249 }));
 	}
 
 	LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
@@ -218,7 +256,7 @@ static int Run(HINSTANCE inst)
 	Sprite(root, 0, 0, (float)W, (float)H, ImageBrush(imagePath, W, H));
 
 	g_step = L"edge light";
-	auto edge = MDWMBlurGlassExt::LiquidGlassBrush::CreateEdgeLight(g_compositor, g_graphics, cfg.lgEdgeLight);
+	auto edge = MDWMBlurGlassExt::LiquidGlassBrush::CreateEdgeLight(g_compositor, g_graphics, cfg.lgEdgeLight, cfg.lgSheen);
 	if (GetEnvironmentVariableW(L"LG_DIAG", nullptr, 0))
 	{
 		FILE* f = _wfopen(L"preview_diag.txt", L"wb");
@@ -248,16 +286,16 @@ static int Run(HINSTANCE inst)
 		return 3;
 	}
 	g_step = L"title bars";
-	FakeWindow(root, 40 * scale, 40 * scale, 480 * scale, 250 * scale, true, cfg, edge, scale);
-	FakeWindow(root, 580 * scale, 40 * scale, 480 * scale, 250 * scale, false, cfg, edge, scale);
+	FakeWindow(root, 40 * scale, 40 * scale, 480 * scale, 250 * scale, true, cfg, edge, scale, L"Quarterly report - Notes (dark)");
+	FakeWindow(root, 580 * scale, 40 * scale, 480 * scale, 250 * scale, false, cfg, edge, scale, L"Character Map (light)");
 	g_step = L"glass panels";
 	// a large piece of glass, to judge the material itself
 	COLORREF c = cfg.activeBlendColorDark;
 	Sprite(root, 40 * scale, 340 * scale, 1020 * scale, 120 * scale,
-	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge));
+	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity));
 	c = cfg.activeBlendColor;
 	Sprite(root, 40 * scale, 490 * scale, 1020 * scale, 120 * scale,
-	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge));
+	       MDWMBlurGlassExt::LiquidGlassBrush::Create(g_compositor, ToColor(c), Alpha(c), cfg.customBlurAmount, cfg.lgSaturation, edge, cfg.lgLuminosity));
 
 	ShowWindow(hwnd, SW_SHOW);
 	if (!shotPath.empty()) SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);

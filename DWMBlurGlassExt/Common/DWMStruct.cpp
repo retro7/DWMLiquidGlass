@@ -224,9 +224,15 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			darkMode = (reinterpret_cast<BYTE const*>(this)[669] & 4) != 0;
 		}
-		else
+		else if (!os::HasWindowData7171Layout())
 		{
 			darkMode = (reinterpret_cast<BYTE const*>(this)[677] & 4) != 0; // ok with build 26020
+		}
+		else
+		{
+			// DWMLiquidGlass: 26100.7171+, 25H2 (DWMBlurGlass 2.3.2) and 26300 (checked:
+			// CTopLevelWindow::GetCurrentDefaultColorizationFlags tests this bit for dark mode)
+			darkMode = (reinterpret_cast<BYTE const*>(this)[741] & 4) != 0;
 		}
 
 		return darkMode;
@@ -248,9 +254,15 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			attribute = *reinterpret_cast<const DWORD*>(reinterpret_cast<BYTE const*>(this) + 664);
 		}
-		else
+		else if (!os::HasWindowData7171Layout())
 		{
 			attribute = *reinterpret_cast<const DWORD*>(reinterpret_cast<BYTE const*>(this) + 672); // ok with build 26020
+		}
+		else
+		{
+			// DWMLiquidGlass: as above (checked on 26300: CTopLevelWindow::UpdateNCAreaBackground
+			// tests bit 8 of this value)
+			attribute = *reinterpret_cast<const DWORD*>(reinterpret_cast<BYTE const*>(this) + 736);
 		}
 
 		return attribute;
@@ -429,6 +441,16 @@ namespace MDWMBlurGlassExt::DWM
 
 	HRESULT CVisual::SetSize(const SIZE& size)
 	{
+		// DWMLiquidGlass: prefer the overload taking a SIZE pointer by its decorated name; on 26300
+		// "CVisual::SetSize" alone may resolve to SetSize(int, int), which would read the pointer
+		// as the width
+		// (that overload returns nothing, so there is no HRESULT to pass on)
+		if (auto pfun = MHostGetProcAddress("?SetSize@CVisual@@UEAAXPEBUtagSIZE@@@Z"))
+		{
+			using SetSize_t = void (CVisual::*)(const SIZE*);
+			(this->*class_method_cast<SetSize_t>(pfun))(&size);
+			return S_OK;
+		}
 		return DEFCALL_MHOST_METHOD(CVisual::SetSize, size);
 	}
 
@@ -487,7 +509,14 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			return DEFCALL_MHOST_METHOD(CVisual::SetDirtyChildren);
 		}
-		return (this->*class_method_cast<decltype(&CVisual::SetDirtyChildren)>("CContainerVisual"))();
+		// DWMLiquidGlass: 24H2 moved it to CContainerVisual; DWMBlurGlass finds it under the bare
+		// name "CContainerVisual", which 26300's symbols do not have (there it is
+		// CContainerVisual::SetDirtyChildren). Never call through a missing symbol.
+		auto pfun = MHostGetProcAddress("CContainerVisual::SetDirtyChildren");
+		if (!pfun)
+			pfun = MHostGetProcAddress("CContainerVisual");
+		if (pfun)
+			(this->*class_method_cast<decltype(&CVisual::SetDirtyChildren)>(pfun))();
 	}
 
 	HRESULT CVisual::WrapExistingResource(UINT handleIndex, CVisual** visual)
@@ -531,9 +560,14 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			width = reinterpret_cast<LONG const*>(this)[30];
 		}
-		else
+		else if (os::buildNumber < os::w11_b26300)
 		{
 			width = reinterpret_cast<LONG const*>(this)[32];
+		}
+		else
+		{
+			// DWMLiquidGlass: checked on 26300 (CVisual::SetSize stores the size at +0x48)
+			width = reinterpret_cast<LONG const*>(this)[18];
 		}
 
 		return width;
@@ -547,9 +581,13 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			height = reinterpret_cast<LONG const*>(this)[31];
 		}
-		else
+		else if (os::buildNumber < os::w11_b26300)
 		{
 			height = reinterpret_cast<LONG const*>(this)[33];
+		}
+		else
+		{
+			height = reinterpret_cast<LONG const*>(this)[19];
 		}
 
 		return height;
@@ -563,9 +601,16 @@ namespace MDWMBlurGlassExt::DWM
 		{
 			margins = reinterpret_cast<MARGINS*>(this) + 8;
 		}
-		else
+		else if (os::buildNumber < os::w11_b26300)
 		{
 			margins = reinterpret_cast<MARGINS*>(reinterpret_cast<ULONG_PTR>(this) + 136);
+		}
+		else
+		{
+			// DWMLiquidGlass: checked on 26300 (CVisual::SetInsetFromParent stores the inset at
+			// +0x50, and CTopLevelWindow::UpdateClientBlur passes that of the client area's parent
+			// visual to the client blur visual)
+			margins = reinterpret_cast<MARGINS*>(reinterpret_cast<ULONG_PTR>(this) + 0x50);
 		}
 
 		return margins;
@@ -1066,7 +1111,22 @@ namespace MDWMBlurGlassExt::DWM
 
 	void CTopLevelWindow::GetBorderMargins(MARGINS* margins) const
 	{
-		DEFCALL_MHOST_METHOD(CTopLevelWindow::GetBorderMargins, margins);
+		// DWMLiquidGlass: 26300 has no GetBorderMargins; the margins it was used for (the part of a
+		// maximized window outside the monitor) come from GetFrameMaximizedClipMargins, which
+		// returns them by value (through a hidden pointer, like this function's argument)
+		if (MHostGetProcAddress("CTopLevelWindow::GetBorderMargins"))
+		{
+			DEFCALL_MHOST_METHOD(CTopLevelWindow::GetBorderMargins, margins);
+		}
+		else if (auto pfun = MHostGetProcAddress("CTopLevelWindow::GetFrameMaximizedClipMargins"))
+		{
+			using GetFrameMaximizedClipMargins_t = MARGINS* (CTopLevelWindow::*)(MARGINS*) const;
+			(this->*class_method_cast<GetFrameMaximizedClipMargins_t>(pfun))(margins);
+		}
+		else
+		{
+			*margins = {};
+		}
 	}
 
 	bool CTopLevelWindow::IsTrullyMinimized()

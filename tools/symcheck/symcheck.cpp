@@ -4,8 +4,9 @@
 // DWMLiquidGlass downloaded into data\symbols. Read-only; used to find DWM functions that were
 // renamed or moved in a new build of Windows.
 //
-//   symcheck.exe <data\symbols folder> <dll name> <pattern> [<pattern> ...]
+//   symcheck.exe [--raw] <data\symbols folder> <dll name> <pattern> [<pattern> ...]
 //   e.g. symcheck.exe C:\...\data\symbols uDWM.dll *GetBorderMargins* *CText::*
+//   --raw matches and prints the decorated names, followed by the full signature
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <dbghelp.h>
@@ -16,23 +17,34 @@
 #pragma comment(lib, "dbghelp.lib")
 #pragma comment(lib, "psapi.lib")
 
+static bool g_raw = false;
+
 static BOOL CALLBACK Print(PSYMBOL_INFOW info, ULONG, PVOID base)
 {
 	wchar_t undecorated[1024]{};
 	UnDecorateSymbolNameW(info->Name, undecorated, 1024, UNDNAME_COMPLETE);
-	wprintf(L"  +0x%06llX  %ls\n", info->Address - (ULONG64)base, undecorated[0] ? undecorated : info->Name);
+	if (g_raw)
+		wprintf(L"  +0x%06llX  %ls\n            %ls\n", info->Address - (ULONG64)base, info->Name, undecorated);
+	else
+		wprintf(L"  +0x%06llX  %ls\n", info->Address - (ULONG64)base, undecorated[0] ? undecorated : info->Name);
 	return TRUE;
 }
 
 int wmain(int argc, wchar_t** argv)
 {
+	if (argc > 1 && wcscmp(argv[1], L"--raw") == 0)
+	{
+		g_raw = true;
+		argv++;
+		argc--;
+	}
 	if (argc < 4)
 	{
-		fwprintf(stderr, L"usage: symcheck <symbols folder> <dll> <pattern>...\n");
+		fwprintf(stderr, L"usage: symcheck [--raw] <symbols folder> <dll> <pattern>...\n");
 		return 2;
 	}
 	std::wstring path = std::wstring(L"SRV*") + argv[1];
-	SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_UNDNAME);
+	SymSetOptions(SYMOPT_DEFERRED_LOADS | (g_raw ? 0 : SYMOPT_UNDNAME));
 	if (!SymInitializeW(GetCurrentProcess(), path.c_str(), FALSE))
 		return 1;
 	wchar_t dll[MAX_PATH];

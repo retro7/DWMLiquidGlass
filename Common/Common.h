@@ -66,8 +66,12 @@ namespace MDWMBlurGlass
 		//
 
 		float blurAmount = 20.f;
-		// DWMLiquidGlass: a light blur, as measured on iOS 27 glass (slider near More Clear)
-		float customBlurAmount = 3.f;
+		// DWMLiquidGlass: the LiquidGlass defaults are look "H", chosen by eye in tools/preview
+		// (28 November 2026) over a desktop of windows, text and wallpaper. The values measured on
+		// iOS 27 glass (slider near More Clear) were blur 3, saturation 1.35, dark glass 72 %, light
+		// glass 61 %, edge light 0.19, no luminosity, no sheen: without refraction, that light a blur
+		// showed what was behind almost sharply and turned the glass a muddy grey on Windows.
+		float customBlurAmount = 12.f;
 		float luminosityOpacity = 0.65f;
 		float glassIntensity = 1.f;
 
@@ -80,21 +84,23 @@ namespace MDWMBlurGlass
 		float aeroBlurBalance = 0.49f;
 
 		// DWMLiquidGlass Liquid Glass parameters (0xAABBGGRR; alpha = how much of the glass colour
-		// covers the backdrop). Measured in liquid-glass-windows against iOS 27 recordings:
-		// dark glass is a grey of 0.124 (sRGB) over 72 % of the backdrop; light glass is an
-		// estimate (0.97 white over 61 %).
-		float lgSaturation = 1.35f;   // saturation of what is seen through the glass
-		float lgEdgeLight = 0.19f;    // hairline of light along the top edge (0 = off)
+		// covers the backdrop). The colours are the ones measured in liquid-glass-windows against
+		// iOS 27 recordings (dark glass: a grey of 0.124 sRGB; light glass: white 0.97, estimated);
+		// the amounts are look "H" (see customBlurAmount): dark 45 %, light 35 %.
+		float lgSaturation = 1.6f;    // saturation of what is seen through the glass
+		float lgEdgeLight = 0.6f;     // hairline of light along the top edge (0 = off)
+		float lgLuminosity = 0.6f;    // pull the brightness of what is behind to the glass colour's (0 = off)
+		float lgSheen = 0.18f;        // soft light fading down from the top edge (0 = off)
 
 		COLORREF activeTextColor = 0xFF000000;
 		COLORREF inactiveTextColor = 0xFFB4B4B4;
-		COLORREF activeBlendColor = 0x9CFAF7F7;
-		COLORREF inactiveBlendColor = 0x9CFAF7F7;
+		COLORREF activeBlendColor = 0x59FAF7F7;
+		COLORREF inactiveBlendColor = 0x59FAF7F7;
 
 		COLORREF activeTextColorDark = 0xFFFFFFFF;
 		COLORREF inactiveTextColorDark = 0xFFB4B4B4;
-		COLORREF activeBlendColorDark = 0xB8222020;
-		COLORREF inactiveBlendColorDark = 0xB8222020;
+		COLORREF activeBlendColorDark = 0x73222020;
+		COLORREF inactiveBlendColorDark = 0x73222020;
 
 
 		blurMethod blurmethod = blurMethod::CustomBlur;

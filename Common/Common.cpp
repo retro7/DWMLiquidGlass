@@ -218,6 +218,16 @@ namespace MDWMBlurGlass
 			cfgData.lgEdgeLight = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
 		});
 
+		GetCfgValueInternal(L"lgLuminosity",
+		{
+			cfgData.lgLuminosity = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
+		});
+
+		GetCfgValueInternal(L"lgSheen",
+		{
+			cfgData.lgSheen = (float)std::clamp(_wtof(value.data()), 0.0, 1.0);
+		});
+
 		GetCfgValueInternal(L"crossfadeTime",
 		{
 			cfgData.crossfadeTime = (UINT)std::clamp(_wtoi(value.data()), 0, 500);
@@ -277,6 +287,8 @@ namespace MDWMBlurGlass
 				{ L"crossfadeTime", make_wstring(cfg.crossfadeTime) },
 				{ L"lgSaturation", make_wstring(cfg.lgSaturation) },
 				{ L"lgEdgeLight", make_wstring(cfg.lgEdgeLight) },
+				{ L"lgLuminosity", make_wstring(cfg.lgLuminosity) },
+				{ L"lgSheen", make_wstring(cfg.lgSheen) },
 				{ L"overrideAccent", make_wstring(cfg.overrideAccent) },
 				{ L"occlusionCulling", make_wstring(cfg.scaleOptimizer) },
 				{ L"disableOnBattery", make_wstring(cfg.disableOnBattery) },

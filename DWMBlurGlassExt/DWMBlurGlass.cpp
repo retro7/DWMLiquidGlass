@@ -99,6 +99,133 @@ namespace MDWMBlurGlassExt
 		return result;
 	}
 
+	// DWMLiquidGlass: why the extension did not start, in data\extension.log (best effort: DWM runs
+	// under its own account, which may not be allowed to write there) and the debugger output
+	static void LogStartup(const std::wstring& text)
+	{
+		OutputDebugStringW((L"DWMLiquidGlass: " + text + L"\n").c_str());
+		const std::wstring path = Utils::GetCurrentDir() + L"\\data\\extension.log";
+		HANDLE file = CreateFileW(path.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+		if (file == INVALID_HANDLE_VALUE)
+			return;
+		SYSTEMTIME st{};
+		GetLocalTime(&st);
+		wchar_t stamp[64];
+		swprintf_s(stamp, L"%04u-%02u-%02u %02u:%02u:%02u  build %lu.%lu  ", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute,
+		           st.wSecond, os::buildNumber, os::GetUBR());
+		const std::wstring line = stamp + text + L"\r\n";
+		const int bytes = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), nullptr, 0, nullptr, nullptr);
+		std::string utf8(bytes, '\0');
+		WideCharToMultiByte(CP_UTF8, 0, line.c_str(), (int)line.size(), utf8.data(), bytes, nullptr, nullptr);
+		DWORD written = 0;
+		WriteFile(file, utf8.data(), (DWORD)utf8.size(), &written, nullptr);
+		CloseHandle(file);
+	}
+
+	void ExtLog(const std::wstring& text)
+	{
+		LogStartup(text);
+	}
+
+	// DWMLiquidGlass: every error wil reports inside DWM (THROW_IF_FAILED, CATCH_RETURN, ...), each
+	// place once and at most 60 in all, into data\extension.log, to see where the glass fails. A
+	// release build has no file names, so a place is the return address (resolve it with the PDB).
+	static void __stdcall LogWilFailure(wil::FailureInfo const& failure) noexcept try
+	{
+		static std::mutex lock;
+		static std::vector<std::pair<void*, HRESULT>> seen;
+		std::lock_guard guard(lock);
+		const std::string file = failure.pszFile ? failure.pszFile : "?";
+		const std::pair<void*, HRESULT> where{ failure.returnAddress, failure.hr };
+		if (seen.size() >= 60 || std::find(seen.begin(), seen.end(), where) != seen.end())
+			return;
+		seen.push_back(where);
+		HMODULE self = nullptr;
+		GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+		                   reinterpret_cast<LPCWSTR>(&LogWilFailure), &self);
+		wchar_t text[512];
+		swprintf_s(text, L"error 0x%08X at %hs:%u (return address +0x%llX)%ls%ls", static_cast<unsigned>(failure.hr),
+		           file.substr(file.find_last_of("\\/") + 1).c_str(), failure.uLineNumber,
+		           static_cast<unsigned long long>(reinterpret_cast<ULONG_PTR>(failure.returnAddress) - reinterpret_cast<ULONG_PTR>(self)),
+		           failure.pszMessage ? L": " : L"", failure.pszMessage ? failure.pszMessage : L"");
+		LogStartup(text);
+	}
+	catch (...) {}
+
+	// DWMLiquidGlass: true if the object's vtable lies inside the image of the named module. Reads
+	// one pointer and calls nothing, so it is safe on a wrong pointer (inside the SEH guard below).
+	static bool HasVtableIn(const void* object, HMODULE module)
+	{
+		if (!object || !module)
+			return false;
+		const auto image = reinterpret_cast<const BYTE*>(module);
+		const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(image);
+		const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(image + dos->e_lfanew);
+		const auto vtable = *reinterpret_cast<const ULONG_PTR*>(object);
+		return vtable >= reinterpret_cast<ULONG_PTR>(image) && vtable < reinterpret_cast<ULONG_PTR>(image) + nt->OptionalHeader.SizeOfImage;
+	}
+
+	// DWMLiquidGlass: checks, before anything is changed, that the structure offsets used for this
+	// build (Common/DWMStruct.cpp) describe the DWM that is running: every window in the window
+	// list must point back to its own data, and the objects the extension uses must be what they
+	// should be (vtables in dcomp.dll, WindowsCodecs.dll, d2d1.dll, uDWM.dll). Only reads.
+	// Returns 0 if all is well, otherwise the number of the first check that failed.
+	static int CheckDwmLayoutUnguarded(int& windowsChecked)
+	{
+		const auto manager = CDesktopManager::s_pDesktopManagerInstance;
+		const HMODULE udwm = GetModuleHandleW(L"uDWM.dll");
+		if (!manager || !udwm)
+			return 1;
+		if (!manager->GetCompositor())
+			return 2;
+		if (!HasVtableIn(manager->GetDCompositionInteropDevice(), GetModuleHandleW(L"dcomp.dll")))
+			return 3;
+		if (!HasVtableIn(manager->GetWICFactory(), GetModuleHandleW(L"WindowsCodecs.dll")))
+			return 4;
+		if (!HasVtableIn(manager->GetD2DDevice(), GetModuleHandleW(L"d2d1.dll")))
+			return 5;
+		const auto windowList = manager->GetWindowList();
+		if (!windowList)
+			return 6;
+		ULONG_PTR desktopID{ 0 };
+		GetDesktopID(1, &desktopID);
+		const auto head = windowList->GetWindowListForDesktop(desktopID);
+		if (!head)
+			return 7;
+		int visited = 0;
+		for (auto i = head->Blink; i && i != head && visited < 20000; i = i->Blink, visited++)
+		{
+			const auto data = reinterpret_cast<CWindowData*>(i);
+			const auto window = data->GetWindow();
+			if (!window || !IsWindow(data->GetHWND()))
+				continue;
+			if (window->GetData() != data)
+				return 8;
+			if (!HasVtableIn(window, udwm))
+				return 9;
+			if (const auto visual = window->GetVisual(); visual && !HasVtableIn(visual, udwm))
+				return 10;
+			if (const auto visual = window->GetLegacyVisual(); visual && !HasVtableIn(visual, udwm))
+				return 11;
+			if (const auto visual = window->GetClientAreaContainerParentVisual(); visual && !HasVtableIn(visual, udwm))
+				return 12;
+			windowsChecked++;
+		}
+		return windowsChecked ? 0 : 13;
+	}
+
+	static int CheckDwmLayout(int& windowsChecked)
+	{
+		__try
+		{
+			return CheckDwmLayoutUnguarded(windowsChecked);
+		}
+		__except (EXCEPTION_EXECUTE_HANDLER)
+		{
+			return -1; // a pointer read at a wrong offset
+		}
+	}
+
 	bool Startup() try
 	{
 		using namespace CommonDef;
@@ -108,25 +235,61 @@ namespace MDWMBlurGlassExt
 		// DWMLiquidGlass: never hook next to the original DWMBlurGlass (both patch the same
 		// functions), and never hook without valid offsets for this build of DWM.
 		if (FindWindowExW(HWND_MESSAGE, nullptr, MDWMBlurGlass::UpstreamDWMBlurGlassNotifyClassName, nullptr))
+		{
+			LogStartup(L"not started: DWMBlurGlass is loaded in DWM");
 			return false;
+		}
 		if (!MHostLoadProcOffsetList())
+		{
+			LogStartup(L"not started: the DWM function offsets could not be read from DWMLiquidGlass.exe");
 			return false;
-
-		g_startup = true;
-
-		g_oldExceptionFilter = SetUnhandledExceptionFilter(TopLevelExceptionFilter);
+		}
+		// DWMLiquidGlass: every function this build of Windows needs must be known; calling a
+		// missing one would jump to address 0
+		{
+			auto isFound = [](LPCSTR name) { return MHostGetProcAddress(name) != nullptr; };
+			std::wstring missing;
+			for (const auto& [type, name] : g_hookFunList)
+				if (!isFound(name) && IsHookFunctionNeeded(name, os::buildNumber, isFound))
+					missing += (missing.empty() ? L"" : L", ") + std::wstring(name, name + strlen(name));
+			if (!missing.empty())
+			{
+				LogStartup(L"not started: DWM functions missing on this build: " + missing);
+				return false;
+			}
+		}
 
 		{
 			auto instance = MHostGetProcAddress<CDesktopManager*>("CDesktopManager::s_pDesktopManagerInstance");
 			auto lock = MHostGetProcAddress<CRITICAL_SECTION>("CDesktopManager::s_csDwmInstance");
 			if (!instance || !*instance || !lock)
 			{
-				g_startup = false; // the symbols do not describe this DWM: change nothing
-				return false;
+				LogStartup(L"not started: the DWM desktop manager was not found");
+				return false; // the symbols do not describe this DWM: change nothing
 			}
 			CDesktopManager::s_pDesktopManagerInstance = *instance;
 			CDesktopManager::s_csDwmInstance = lock;
 		}
+
+		{
+			int windowsChecked = 0;
+			EnterCriticalSection(CDesktopManager::s_csDwmInstance);
+			const int check = CheckDwmLayout(windowsChecked);
+			LeaveCriticalSection(CDesktopManager::s_csDwmInstance);
+			if (check != 0)
+			{
+				LogStartup(L"not started: DWM's structures do not match this version (layout check " + std::to_wstring(check) +
+				           L" failed, " + std::to_wstring(windowsChecked) + L" windows checked)");
+				CDesktopManager::s_pDesktopManagerInstance = nullptr;
+				return false;
+			}
+			LogStartup(L"started (layout check passed, " + std::to_wstring(windowsChecked) + L" windows checked)");
+			wil::SetResultLoggingCallback(LogWilFailure);
+		}
+
+		g_startup = true;
+
+		g_oldExceptionFilter = SetUnhandledExceptionFilter(TopLevelExceptionFilter);
 
 		if(os::buildNumber < 22000)
 		{
@@ -194,6 +357,7 @@ namespace MDWMBlurGlassExt
 			g_oldExceptionFilter = nullptr;
 		}
 		g_startup = false;
+		wil::SetResultLoggingCallback(nullptr);
 
 		PostMessageW(FindWindowW(L"Dwm", nullptr), WM_THEMECHANGED, 0, 0);
 	}

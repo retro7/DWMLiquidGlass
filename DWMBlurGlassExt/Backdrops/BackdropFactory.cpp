@@ -6,12 +6,16 @@
 #include "BlurBackdrop.hpp"
 #include "AcrylicBackdrop.hpp"
 #include "MicaBackdrop.hpp"
+#include "LiquidGlassBrush.hpp"
 
 namespace MDWMBlurGlassExt
 {
 	effectType g_type{ effectType::Blur };
 
 	wuc::CompositionSurfaceBrush g_materialTextureBrush{ nullptr };
+	// DWMLiquidGlass: the edge light and sheen of the LiquidGlass material (nullptr when both are off)
+	wuc::CompositionSurfaceBrush g_liquidGlassEdgeBrush{ nullptr };
+	bool g_liquidGlassEdgeBrushReady{ false };
 	std::chrono::steady_clock::time_point g_currentTimeStamp{};
 	std::unordered_map<DWORD, wuc::CompositionBrush> g_backdropActiveBrushMap{};
 	std::unordered_map<DWORD, wuc::CompositionBrush> g_backdropInactiveBrushMap{};
@@ -102,6 +106,31 @@ namespace MDWMBlurGlassExt
 		);
 
 		return noiceBrush;
+	}
+
+	// DWMLiquidGlass: drawn with DWM's own Direct2D device, as the Acrylic noise texture above
+	wuc::CompositionSurfaceBrush GetOrCreateLiquidGlassEdgeBrush() try
+	{
+		if (g_liquidGlassEdgeBrushReady)
+			return g_liquidGlassEdgeBrush;
+		g_liquidGlassEdgeBrushReady = true; // a failure costs the edge light and sheen, and is not retried
+		com_ptr<DCompPrivate::IDCompositionDesktopDevicePartner> dcompDevice{ nullptr };
+		copy_from_abi(dcompDevice, DWM::CDesktopManager::s_pDesktopManagerInstance->GetDCompositionInteropDevice());
+		auto compositor{ dcompDevice.as<wuc::Compositor>() };
+		wuc::CompositionGraphicsDevice graphicsDevice{ nullptr };
+		THROW_IF_FAILED(
+			compositor.as<ABI::Windows::UI::Composition::ICompositorInterop>()->CreateGraphicsDevice(
+				DWM::CDesktopManager::s_pDesktopManagerInstance->GetD2DDevice(),
+				reinterpret_cast<ABI::Windows::UI::Composition::ICompositionGraphicsDevice**>(winrt::put_abi(graphicsDevice))
+			)
+		);
+		g_liquidGlassEdgeBrush = LiquidGlassBrush::CreateEdgeLight(compositor, graphicsDevice, g_configData.lgEdgeLight, g_configData.lgSheen);
+		return g_liquidGlassEdgeBrush;
+	}
+	catch (...)
+	{
+		LOG_CAUGHT_EXCEPTION();
+		return nullptr;
 	}
 
 	wuc::CompositionBrush BackdropFactory::GetOrCreateBackdropBrush(
@@ -229,6 +258,23 @@ namespace MDWMBlurGlassExt
 			}
 			break;
 		}
+		case effectType::LiquidGlass:
+		{
+			// DWMLiquidGlass: the colour's alpha is how much of the glass colour covers the backdrop.
+			// (Until this case existed, LiquidGlass fell through to the flat colour below: tinted,
+			// but not blurred.)
+			const float amount{ policy ? glassOpacity : static_cast<float>((color >> 24) & 0xFF) / 255.f };
+			brush = LiquidGlassBrush::Create(
+				compositor,
+				MakeWinrtColor(color, true),
+				amount,
+				g_configData.customBlurAmount,
+				g_configData.lgSaturation,
+				GetOrCreateLiquidGlassEdgeBrush(),
+				g_configData.lgLuminosity
+			);
+			break;
+		}
 		default:
 			brush = compositor.CreateColorBrush(MakeWinrtColor(policy ? policy->nColor : color));
 			break;
@@ -252,6 +298,8 @@ namespace MDWMBlurGlassExt
 		g_backdropActiveBrushMap.clear();
 		g_backdropInactiveBrushMap.clear();
 		g_materialTextureBrush = nullptr;
+		g_liquidGlassEdgeBrush = nullptr;
+		g_liquidGlassEdgeBrushReady = false;
 	}
 
 	void BackdropFactory::RefreshConfig()
@@ -262,6 +310,9 @@ namespace MDWMBlurGlassExt
 		}
 
 		g_type = g_configData.effectType;
+		// the edge light and sheen are drawn from the settings
+		g_liquidGlassEdgeBrush = nullptr;
+		g_liquidGlassEdgeBrushReady = false;
 		// mica is not available in windows 10
 		if (os::buildNumber < 22000 && g_type == effectType::Mica)
 		{

@@ -25,6 +25,7 @@
 #include "../Effects/SaturationEffect.hpp"
 #include "../Effects/ExposureEffect.hpp"
 #include "../Backdrops/LiquidGlassBrush.hpp"
+#include "../DWMBlurGlass.h"
 #include "BackdropMaterials.h"
 #include "CommonDef.h"
 #include <ranges>
@@ -581,22 +582,35 @@ namespace MDWMBlurGlassExt
 		float glassAmount,
 		float blurAmount,
 		float saturation,
-		float edgeLight
+		float luminosity
 	) try
 	{
+		// edgeLightBrush is nullptr when both the hairline and the sheen are off
 		return LiquidGlassBrush::Create(compositor, glassColor, glassAmount, blurAmount, saturation,
-		                                edgeLight > 0.f ? edgeLightBrush : nullptr);
+		                                edgeLightBrush, luminosity);
 	}
-	catch (...) { return nullptr; }
-
-	HRESULT CLiquidGlassResources::EnsureEdgeLightBrush(float strength) try
+	catch (const winrt::hresult_error& e)
 	{
-		if (edgeLightBrush && edgeLightStrength == strength)
+		wchar_t code[16];
+		swprintf_s(code, L"0x%08X ", static_cast<unsigned>(e.code()));
+		ExtLog(L"the LiquidGlass brush could not be built: " + std::wstring(code) + std::wstring(e.message()));
+		return nullptr;
+	}
+	catch (...)
+	{
+		ExtLog(L"the LiquidGlass brush could not be built (exception)");
+		return nullptr;
+	}
+
+	HRESULT CLiquidGlassResources::EnsureEdgeLightBrush(float strength, float sheen) try
+	{
+		if (edgeLightStrength == strength && edgeLightSheen == sheen)
 		{
 			return S_OK;
 		}
 		edgeLightBrush = nullptr;
 		edgeLightStrength = strength;
+		edgeLightSheen = sheen;
 
 		auto compositor{ interopDCompDevice.as<winrt::Windows::UI::Composition::Compositor>() };
 		winrt::Windows::UI::Composition::CompositionGraphicsDevice graphicsDevice{ nullptr };
@@ -606,7 +620,7 @@ namespace MDWMBlurGlassExt
 				reinterpret_cast<ABI::Windows::UI::Composition::ICompositionGraphicsDevice**>(winrt::put_abi(graphicsDevice))
 			)
 		);
-		edgeLightBrush = LiquidGlassBrush::CreateEdgeLight(compositor, graphicsDevice, strength);
+		edgeLightBrush = LiquidGlassBrush::CreateEdgeLight(compositor, graphicsDevice, strength, sheen);
 		return S_OK;
 	}
 	CATCH_RETURN()
@@ -619,6 +633,7 @@ namespace MDWMBlurGlassExt
 
 			edgeLightBrush = nullptr;
 			edgeLightStrength = -1.f;
+			edgeLightSheen = -1.f;
 			ClearBrushResource();
 		}
 		if (
@@ -631,8 +646,8 @@ namespace MDWMBlurGlassExt
 			return S_OK;
 		}
 
-		// a missing edge light only costs the hairline, not the glass
-		LOG_IF_FAILED(EnsureEdgeLightBrush(g_configData.lgEdgeLight));
+		// a missing edge light only costs the hairline and the sheen, not the glass
+		LOG_IF_FAILED(EnsureEdgeLightBrush(g_configData.lgEdgeLight, g_configData.lgSheen));
 
 		auto compositor{ interopDCompDevice.as<winrt::Windows::UI::Composition::Compositor>() };
 		auto make = [&](COLORREF color)
@@ -643,7 +658,7 @@ namespace MDWMBlurGlassExt
 				GetFloatAlpha(color),
 				g_configData.customBlurAmount,
 				g_configData.lgSaturation,
-				g_configData.lgEdgeLight
+				g_configData.lgLuminosity
 			);
 		};
 		lightMode_Inactive_Brush = make(g_configData.inactiveBlendColor);

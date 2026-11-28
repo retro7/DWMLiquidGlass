@@ -168,5 +168,73 @@ namespace MDWMBlurGlassExt
 
 		{ udwm, "CMatrixTransformProxy::Update" },
 		{ udwm, "CRgnGeometryProxy::Update" },
+
+		// DWMLiquidGlass: replacements found in uDWM.dll 10.0.26300
+		{ udwm, "CTopLevelWindow::GetFrameMaximizedClipMargins" },	// GetBorderMargins is gone
+		{ udwm, "CContainerVisual::SetDirtyChildren" },
+		// CVisual::SetSize has two overloads on 26300, (int, int) and (const SIZE*); the name alone
+		// matches whichever the symbol enumeration lists last, so ask for the one we call by its
+		// decorated name
+		{ udwm, "?SetSize@CVisual@@UEAAXPEBUtagSIZE@@@Z" },
 	});
+
+	// DWMLiquidGlass: the functions above that are not needed on every build of Windows. A function
+	// listed here is needed on builds minBuild <= build < maxBuild, and not even then if its
+	// alternative was found. Every function not listed is needed on every build. Used to decide
+	// whether a build of Windows is supported (the host refuses to install, the extension to start).
+	struct HookFunctionNeed
+	{
+		LPCSTR name;
+		ULONG minBuild;
+		ULONG maxBuild;
+		LPCSTR alternative;
+	};
+	constexpr ULONG g_anyBuild = 0xFFFFFFFF;
+	constexpr HookFunctionNeed g_hookFunNeeds[] =
+	{
+		// used only on Windows 10 (CCustomBlur is CBlurRenderingGraph on Windows 11)
+		{ "CCustomBlur::BuildEffect", 0, 22000, nullptr },
+		{ "CCustomBlur::DetermineOutputScale", 0, 22000, nullptr },
+		{ "CCustomBlur::Draw", 0, 22000, nullptr },
+		{ "CCustomBlur::Reset", 0, 22000, nullptr },
+		{ "CArrayBasedCoverageSet::AddAntiOccluderRect", 0, 22000, nullptr },
+		{ "CArrayBasedCoverageSet::Add", 0, 22000, nullptr },
+		{ "CWindowList::GetExtendedFrameBounds", 0, 22000, nullptr },
+		{ "CDesktopManager::HandleInteropDeviceLost", 0, 22000, nullptr },
+		{ "CVisual::WrapExistingResource", 0, 19041, nullptr },
+		// used only before Windows 11 22H2
+		{ "CTopLevelWindow::SetDirtyFlags", 0, 22621, nullptr },
+		{ "CTopLevelWindow::GetWindowColorizationColor", 0, 22621, nullptr },
+		{ "CText::SetColor", 0, 22621, nullptr },
+		{ "CText::SetText", 0, 22621, nullptr },
+		{ "CText::SetSize", 0, 22621, nullptr },
+		{ "CText::ValidateResources", 0, 22621, nullptr },
+		// CVisual::SetDirtyChildren moved to CContainerVisual in 24H2; DWMBlurGlass looks it up
+		// under the bare name "CContainerVisual", which 26300's symbols no longer have
+		{ "CVisual::SetDirtyChildren", 0, 26020, nullptr },
+		{ "CContainerVisual", 26020, g_anyBuild, "CContainerVisual::SetDirtyChildren" },
+		{ "CContainerVisual::SetDirtyChildren", 26020, g_anyBuild, "CContainerVisual" },
+		// either gives the margins of a maximized window that lie outside the monitor
+		{ "CTopLevelWindow::GetBorderMargins", 0, g_anyBuild, "CTopLevelWindow::GetFrameMaximizedClipMargins" },
+		{ "CTopLevelWindow::GetFrameMaximizedClipMargins", 0, g_anyBuild, "CTopLevelWindow::GetBorderMargins" },
+		// never called through the symbol (implemented with GetActualWindowRect), or preferred
+		// over a name-only match when present
+		{ "CTopLevelWindow::IsTrullyMinimized", 0, 0, nullptr },
+		{ "?SetSize@CVisual@@UEAAXPEBUtagSIZE@@@Z", 0, 0, nullptr },
+	};
+
+	// isFound(name) tells whether a function of the list was found in this build's symbols
+	template <typename IsFound>
+	bool IsHookFunctionNeeded(LPCSTR name, ULONG build, IsFound&& isFound)
+	{
+		for (const auto& need : g_hookFunNeeds)
+		{
+			if (strcmp(need.name, name) != 0)
+				continue;
+			if (build < need.minBuild || build >= need.maxBuild)
+				return false;
+			return !(need.alternative && isFound(need.alternative));
+		}
+		return true;
+	}
 }

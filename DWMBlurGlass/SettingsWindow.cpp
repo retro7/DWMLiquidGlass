@@ -65,23 +65,29 @@ namespace MDWMBlurGlass
 
 		const SliderDef kSliders[] =
 		{
-			{ L"Frost (blur)", 0, 20, L"px",
+			{ L"Frost (blur)", 0, 40, L"px",
 				[](const ConfigData& c) { return (int)std::lround(c.customBlurAmount); },
 				[](ConfigData& c, int v) { c.customBlurAmount = (float)v; } },
-			{ L"Dark glass: colour over the backdrop", 30, 95, L"%",
+			{ L"Dark glass: colour over the backdrop", 10, 95, L"%",
 				[](const ConfigData& c) { return AlphaPercent(c.activeBlendColorDark); },
 				[](ConfigData& c, int v) { c.activeBlendColorDark = WithAlphaPercent(c.activeBlendColorDark, v);
 				                           c.inactiveBlendColorDark = WithAlphaPercent(c.inactiveBlendColorDark, v); } },
-			{ L"Light glass: colour over the backdrop", 30, 95, L"%",
+			{ L"Light glass: colour over the backdrop", 10, 95, L"%",
 				[](const ConfigData& c) { return AlphaPercent(c.activeBlendColor); },
 				[](ConfigData& c, int v) { c.activeBlendColor = WithAlphaPercent(c.activeBlendColor, v);
 				                           c.inactiveBlendColor = WithAlphaPercent(c.inactiveBlendColor, v); } },
 			{ L"Saturation", 100, 200, L"%",
 				[](const ConfigData& c) { return (int)std::lround(c.lgSaturation * 100); },
 				[](ConfigData& c, int v) { c.lgSaturation = v / 100.f; } },
-			{ L"Edge light", 0, 60, L"%",
+			{ L"Edge light", 0, 100, L"%",
 				[](const ConfigData& c) { return (int)std::lround(c.lgEdgeLight * 100); },
 				[](ConfigData& c, int v) { c.lgEdgeLight = v / 100.f; } },
+			{ L"Even brightness (stops muddy grey)", 0, 100, L"%",
+				[](const ConfigData& c) { return (int)std::lround(c.lgLuminosity * 100); },
+				[](ConfigData& c, int v) { c.lgLuminosity = v / 100.f; } },
+			{ L"Sheen from the top edge", 0, 50, L"%",
+				[](const ConfigData& c) { return (int)std::lround(c.lgSheen * 100); },
+				[](ConfigData& c, int v) { c.lgSheen = v / 100.f; } },
 		};
 		constexpr int kSliderCount = (int)std::size(kSliders);
 
@@ -160,9 +166,13 @@ namespace MDWMBlurGlass
 			size_t missing = 0;
 			if (symbols)
 			{
-				auto [found, total] = MHostSymbolCoverage();
-				missing = total - found;
-				line1 += std::to_wstring(found) + L" of " + std::to_wstring(total) + L" functions found";
+				// only the functions this build of Windows needs count: some are used only on
+				// older builds, or were replaced
+				missing = MHostMissingFunctions().size();
+				const size_t unused = MHostMissingFunctions(false).size() - missing;
+				line1 += missing ? std::to_wstring(missing) + L" needed DWM functions missing" : std::wstring(L"all needed DWM functions found");
+				if (unused)
+					line1 += L" (" + std::to_wstring(unused) + L" others are only for older builds)";
 			}
 			else
 				line1 += L"not downloaded";
@@ -177,12 +187,11 @@ namespace MDWMBlurGlass
 			else if (!symbols)
 				warning = L"Download the DWM symbols first (from Microsoft's symbol server).";
 			else if (missing)
-				warning = std::to_wstring(missing) + L" DWM functions are missing: this build of Windows is probably not supported yet. "
-				          L"Installing could crash DWM.";
+				warning = std::to_wstring(missing) + L" DWM functions this build needs are missing: this build of Windows is not supported yet.";
 			SetText(IDC_WARNING, warning);
 
 			EnableWindow(GetDlgItem(g.hwnd, IDC_DOWNLOAD), !g.busy);
-			EnableWindow(GetDlgItem(g.hwnd, IDC_INSTALL), !g.busy && !installed && symbols && !IsUpstreamDWMBlurGlassLoaded());
+			EnableWindow(GetDlgItem(g.hwnd, IDC_INSTALL), !g.busy && !installed && symbols && !missing && !IsUpstreamDWMBlurGlassLoaded());
 			EnableWindow(GetDlgItem(g.hwnd, IDC_UNINSTALL), !g.busy && installed);
 		}
 
@@ -196,14 +205,14 @@ namespace MDWMBlurGlass
 			const auto missing = MHostMissingFunctions();
 			if (!missing.empty())
 			{
-				std::wstring text = std::to_wstring(missing.size()) + L" of the DWM functions DWMLiquidGlass changes were not found in "
-					L"the symbols of this build of Windows (" + std::to_wstring(os::buildNumber) + L"), for example:\n\n";
+				std::wstring text = std::to_wstring(missing.size()) + L" of the DWM functions DWMLiquidGlass needs on this build of "
+					L"Windows (" + std::to_wstring(os::buildNumber) + L") were not found in its symbols, for example:\n\n";
 				for (size_t i = 0; i < missing.size() && i < 8; i++)
 					text += L"   " + std::wstring(missing[i].begin(), missing[i].end()) + L"\n";
-				text += L"\nThis usually means a Windows build this version does not support yet, and loading it into DWM "
-					L"could crash DWM (the screen flashes black and may keep doing so).\n\nInstall anyway?";
-				if (MessageBoxW(g.hwnd, text.c_str(), L"DWMLiquidGlass", MB_ICONWARNING | MB_YESNO | MB_DEFBUTTON2) != IDYES)
-					return;
+				text += L"\nThis version does not support this build of Windows yet, so it was not installed "
+					L"(it would not start inside DWM).";
+				MessageBoxW(g.hwnd, text.c_str(), L"DWMLiquidGlass", MB_ICONWARNING);
+				return;
 			}
 			SlidersToConfig();
 			SaveConfig(); // DWM reads it as soon as the extension loads
@@ -293,7 +302,7 @@ namespace MDWMBlurGlass
 			y += 18;
 
 			Make(L"BUTTON", L"Apply", WS_TABSTOP | BS_DEFPUSHBUTTON, 10, y, 110, 30, IDC_APPLY);
-			Make(L"BUTTON", L"Measured values", WS_TABSTOP, 130, y, 140, 30, IDC_DEFAULTS);
+			Make(L"BUTTON", L"Defaults", WS_TABSTOP, 130, y, 140, 30, IDC_DEFAULTS);
 			Make(L"BUTTON", L"Open folder", WS_TABSTOP, 280, y, 110, 30, IDC_FOLDER);
 			y += 42;
 			Make(L"STATIC", L"Only title bars and frames that Windows draws change (File Explorer, Notepad, Control Panel...). "
@@ -378,7 +387,7 @@ namespace MDWMBlurGlass
 		RegisterClassExW(&wc);
 
 		const UINT dpi = GetDpiForSystem();
-		RECT r{ 0, 0, MulDiv(500, dpi, 96), MulDiv(640, dpi, 96) };
+		RECT r{ 0, 0, MulDiv(500, dpi, 96), MulDiv(640 + 46 * (kSliderCount - 5), dpi, 96) }; // 640 fits five sliders
 		AdjustWindowRectExForDpi(&r, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE, 0, dpi);
 		HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"DWMLiquidGlass", WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX,
 		                            CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, instance, nullptr);

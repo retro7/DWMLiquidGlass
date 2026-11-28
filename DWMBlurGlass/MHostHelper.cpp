@@ -342,15 +342,30 @@ namespace MDWMBlurGlass
 		return SUCCEEDED(hr);
 	}
 
-	// DWMLiquidGlass: names of the DWM functions not found in this build's symbols (after LoadSymbolOffset)
-	std::vector<std::string> MHostMissingFunctions()
+	// DWMLiquidGlass: names of the DWM functions not found in this build's symbols (after
+	// LoadSymbolOffset). With neededOnly, only those this build of Windows needs: several are
+	// used only on older builds or have a replacement (g_hookFunNeeds in DefFunctionList.h).
+	std::vector<std::string> MHostMissingFunctions(bool neededOnly)
 	{
 		std::vector<std::string> missing;
 		if (!LoadSymbolOffset())
 			return missing;
+		auto isFound = [](LPCSTR name)
+		{
+			for (size_t i = 0; i < MDWMBlurGlassExt::g_hookFunList.size(); ++i)
+				if (g_hookFunOffsetList[i] && strcmp(MDWMBlurGlassExt::g_hookFunList[i].second, name) == 0)
+					return true;
+			return false;
+		};
 		for (size_t i = 0; i < MDWMBlurGlassExt::g_hookFunList.size(); ++i)
-			if (!g_hookFunOffsetList[i])
-				missing.push_back((MDWMBlurGlassExt::g_hookFunList[i].first == dwmcore ? "dwmcore!" : "udwm!") + std::string(MDWMBlurGlassExt::g_hookFunList[i].second));
+		{
+			const auto& [type, name] = MDWMBlurGlassExt::g_hookFunList[i];
+			if (g_hookFunOffsetList[i] || (neededOnly && !MDWMBlurGlassExt::IsHookFunctionNeeded(name, os::buildNumber, isFound)))
+				continue;
+			const std::string entry = (type == dwmcore ? "dwmcore!" : "udwm!") + std::string(name);
+			if (std::ranges::find(missing, entry) == missing.end()) // a few names are listed twice
+				missing.push_back(entry);
+		}
 		return missing;
 	}
 

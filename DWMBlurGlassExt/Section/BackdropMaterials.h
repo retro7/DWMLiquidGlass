@@ -97,6 +97,7 @@ namespace MDWMBlurGlassExt
 	{
 		comp::CompositionSurfaceBrush edgeLightBrush{ nullptr };
 		float edgeLightStrength{ -1.f };
+		float edgeLightSheen{ -1.f };
 
 		comp::CompositionBrush CreateBrush(
 			const comp::Compositor& compositor,
@@ -104,9 +105,9 @@ namespace MDWMBlurGlassExt
 			float glassAmount,
 			float blurAmount,
 			float saturation,
-			float edgeLight
+			float luminosity
 		);
-		HRESULT EnsureEdgeLightBrush(float strength);
+		HRESULT EnsureEdgeLightBrush(float strength, float sheen);
 		HRESULT EnsureLiquidGlassBrush();
 	};
 

@@ -196,5 +196,24 @@ namespace MDWMBlurGlass
 		extern const ULONG minorVersion;
 		extern const ULONG majorVersion;
 		extern const NT_PRODUCT_TYPE productType;
+
+		// DWMLiquidGlass: the update build revision (the number after the build, e.g. 7171 in
+		// 26100.7171), read on first use rather than while the DLL loads inside DWM
+		ULONG GetUBR();
+
+		// builds whose DWM layout the code distinguishes (names as in DWMBlurGlass 2.3.2)
+		constexpr ULONG w11_21h2 = 22000;
+		constexpr ULONG w11_22h2 = 22621;
+		constexpr ULONG w11_24h2 = 26100;
+		constexpr ULONG w11_25h2 = 26200;
+		// DWMLiquidGlass: checked against the disassembly of uDWM.dll 10.0.26300 (November 2026)
+		constexpr ULONG w11_b26300 = 26300;
+
+		// CWindowData grew by 64 bytes in 24H2 update 26100.7171 (found by DWMBlurGlass 2.3.2);
+		// 25H2 and 26300 have the larger layout
+		inline bool HasWindowData7171Layout()
+		{
+			return buildNumber >= w11_25h2 || (buildNumber >= w11_24h2 && GetUBR() >= 7171);
+		}
 	}
 }

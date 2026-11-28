@@ -9,16 +9,18 @@ where they were measured against screen recordings of iOS 27 (glass slider near 
 
 [ภาษาไทย](README.th.md)
 
-> **Status: experimental, step 1.** It builds and the material renders correctly in the preview
-> program, but it has **not yet been run inside DWM**. Try it in a virtual machine or on a spare PC
-> first.
+> **Status: experimental, step 1.** Tested inside DWM on Windows 11 build **26300.10075** (28 November
+> 2026): the material appears on classic title bars, normal and maximized (checked over a known picture:
+> stripes behind the title bar come out as smooth frosted glass, as in `tools\preview`), and DWM stayed
+> up through opening, maximizing, minimizing, restoring and closing windows. Not tested yet: dark mode, live
+> previews (taskbar thumbnails, Alt+Tab), and other builds of Windows. Try it in a virtual machine or on
+> a spare PC first.
 >
-> **Windows builds.** The code comes from DWMBlurGlass 2.3.1, which supports Windows 10 2004 to Windows 11
-> 24H2. On build **26300** (checked 2026-11-28) 19 of the 124 DWM functions it changes no longer exist
-> under the same names: `CCustomBlur` was replaced by `CBlurRenderingGraph`, `CText` is gone, and
-> `CTopLevelWindow::GetBorderMargins` and a few others were removed or moved. Install refuses on such a
-> build (the settings window warns, `--install` stops) because loading would very likely crash DWM.
-> `tools\symcheck` searches the downloaded symbols for where a function went.
+> **Windows builds.** The code comes from DWMBlurGlass 2.3.1 (Windows 10 2004 to Windows 11 24H2) and
+> was ported to build 26300, where DWM changed: see [Build 26300](#build-26300). The settings window and
+> `--install` check that every DWM function the running build needs is in its symbols, and the extension
+> checks inside DWM, before changing anything, that the structure layout it uses matches (each window
+> must point back to its own data). If either check fails nothing is installed or changed.
 
 ## What it does, and what it does not
 
@@ -26,7 +28,7 @@ where they were measured against screen recordings of iOS 27 (glass slider near 
 |---|---|
 | Changes | Title bars and frames that Windows draws itself: File Explorer, Notepad, Control Panel, Paint, Task Manager and other classic Win32 apps |
 | Does not change | Apps that draw their own title bar (browsers, VS Code, most Store / WinUI apps); the content inside windows, which apps paint opaque |
-| The material | A light blur of what is behind the window, a saturation boost, the glass colour mixed over it (dark glass: a 0.124 grey over 72 %), and a hairline of light on the top edge |
+| The material | A blur of what is behind the window, a saturation boost, its brightness evened out towards the glass colour (so a white page behind dark glass, or a dark one behind light glass, does not turn the glass a muddy grey), the glass colour mixed over it, a hairline of light on the top edge and a soft sheen below it |
 | Not yet | **Refraction.** Windows.UI.Composition, which this step uses, cannot run custom shaders, so the bent, mirrored band along the rim that defines Liquid Glass is not there. Step 2 would add it inside DWM's own blur code |
 
 ## Safety
@@ -68,15 +70,22 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 3. Press **Download symbols**: DWM's public symbols for your build of Windows come from Microsoft's
    symbol server into `data\symbols`. The status line then shows how many of the DWM functions were found.
 4. Press **Install**. A sign-in task starts the host, which loads `DWMLiquidGlassExt.dll` into DWM.
-5. Adjust the sliders and press **Apply**. **Measured values** puts back the values from the recordings.
+5. Adjust the sliders and press **Apply**. **Defaults** puts back the default look.
 
-| Setting | Meaning | Measured value |
-|---|---|---|
-| Frost (blur) | Gaussian blur of the backdrop, pixels | 3 |
-| Dark glass: colour over the backdrop | how much of the 0.124 grey covers what is behind | 72 % |
-| Light glass: colour over the backdrop | the same for light mode (white 0.97) | 61 % (estimate) |
-| Saturation | of what is seen through the glass | 135 % |
-| Edge light | the hairline along the top edge | 19 % |
+| Setting | Meaning | Default | Measured on iOS 27 |
+|---|---|---|---|
+| Frost (blur) | Gaussian blur of the backdrop, pixels | 12 | 3 |
+| Dark glass: colour over the backdrop | how much of the 0.124 grey covers what is behind | 45 % | 72 % |
+| Light glass: colour over the backdrop | the same for light mode (white 0.97) | 35 % | 61 % (estimate) |
+| Saturation | of what is seen through the glass | 160 % | 135 % |
+| Edge light | the hairline along the top edge | 60 % | 19 % |
+| Even brightness | how far the brightness of what is behind is pulled to the glass colour's, keeping its colours (like Windows' Acrylic) | 60 % | (none) |
+| Sheen from the top edge | a soft light that fades out over 20 px below the edge | 18 % | (none) |
+
+The defaults were chosen by eye in `tools\preview` over a desktop of windows, text and wallpaper. The
+values measured on iOS (glass slider near "More Clear") look clear on iOS because refraction and
+highlights show the glass; without refraction they showed what was behind the title bar almost
+sharply, and a single colour over very different content turned the glass a muddy grey.
 
 ### Command line
 
@@ -84,11 +93,33 @@ tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image 
 
 | Command | Does |
 |---|---|
-| `--status [file]` | writes the build, symbol coverage, the missing functions and whether it is installed / running |
+| `--status [file]` | writes the build, symbol coverage, the missing functions (`missing=` needed on this build, `not_needed=` used only on other builds) and whether it is installed / running |
 | `--download-symbols` | downloads DWM's symbols for this build |
-| `--install` | installs the sign-in task and loads the extension; refuses if DWM functions are missing |
-| `--install-anyway` | the same, without that check |
+| `--install` | installs the sign-in task and loads the extension; refuses if a DWM function this build needs is missing |
+| `--refresh` | makes the extension inside DWM reload `data\config.ini` |
 | `--uninstall` | unloads the extension and removes the task |
+
+Inside DWM the extension writes to `data\extension.log`: one line each time it loads (started, with how
+many windows the layout check covered, or why it did not start), and each place where an error occurs
+afterwards (once per place).
+
+## Build 26300
+
+What changed in DWM between 24H2 and build 26300, found in the disassembly of uDWM.dll 10.0.26300 with
+its public symbols, and what this version does about it:
+
+| In DWM 26300 | Change in DWMLiquidGlass |
+|---|---|
+| `CTopLevelWindow::GetBorderMargins` is gone; the margins of a maximized window outside the monitor come from `GetFrameMaximizedClipMargins` (field +0x27C) | uses `GetFrameMaximizedClipMargins` when `GetBorderMargins` is missing |
+| `SetDirtyChildren` is `CContainerVisual::SetDirtyChildren`; DWMBlurGlass looked it up under the bare name `CContainerVisual`, which no longer exists | looks for both; calling the missing one would have crashed DWM for every window |
+| `CVisual::SetSize` has two overloads, `(int, int)` and `(const SIZE*)`, and returns nothing | asks for the `const SIZE*` one by its decorated name |
+| `CWindowData` has the 26100.7171 layout: dark mode at byte 741, the non-client flags at 736 | uses them from 26100.7171 / 25H2 on (as DWMBlurGlass 2.3.2 found) |
+| `CVisual` keeps its size at +0x48 and its inset at +0x50 | `GetWidth`, `GetHeight`, `GetMargins` |
+| `CText`, `CCustomBlur`, `CArrayBasedCoverageSet::AddAntiOccluderRect` and a few others are gone | they were only used before Windows 11 / 22H2; a table (`g_hookFunNeeds` in `DefFunctionList.h`) says which builds need which function |
+| Unchanged and checked: the `CTopLevelWindow` visuals (+0xF8 to +0x128), its data (+0x2C8), backdrop type (+0x320), style (+0x248), title text (+0x210); `CDesktopManager` (window list +0x1A8, compositor +0x30, WIC +0xF0, D2D +0x38); the window list; `CLegacyNonClientBackground`; `CAccent`; the signatures of every hooked function | |
+
+`tools\symcheck` lists symbols by pattern (`--raw` prints the decorated names, which carry the
+parameter types).
 
 ## Build
 
@@ -108,9 +139,12 @@ Output: `Build\x64\Release\` (`DWMLiquidGlass.exe`, `DWMLiquidGlassExt.dll`, plu
 Made in November 2026, on top of DWMBlurGlass 2.3.1 (the first commit of this repository is the unmodified
 source):
 
-- New `LiquidGlass` effect type (`DWMBlurGlassExt/Backdrops/LiquidGlassBrush.hpp`,
-  `CLiquidGlassBackdrop` in `Section/BackdropMaterials.*`) and its settings `lgSaturation`, `lgEdgeLight`.
-  It is the default; the measured colours are the default blend colours.
+- New `LiquidGlass` effect type (`DWMBlurGlassExt/Backdrops/LiquidGlassBrush.hpp`, built by
+  `BackdropFactory::GetOrCreateBackdropBrush`, which is what draws the backdrops in DWMBlurGlass 2.3.1;
+  `Section/BackdropMaterials.*` also has a LiquidGlass backdrop, but that older pipeline is not used)
+  and its settings `lgSaturation`, `lgEdgeLight`.
+  It is the default; the measured colours are the default glass colours. Later: the luminosity and
+  sheen layers (`lgLuminosity`, `lgSheen`) and defaults chosen in the preview.
 - Own names for the DLL, the exe, the sign-in task, the mutexes and the DWM message windows, so it never
   talks to DWMBlurGlass; refuses to load next to it.
 - Safety fixes: DWM functions missing from the symbols are skipped instead of being hooked at the start of
@@ -124,6 +158,25 @@ source):
   interface sources (`MainWindow`, `UIManager`, `Page`, `Extend`, `pugixml`, `uiproject`, `Languagefiles`)
   are still in the tree, unchanged and not built, to keep merging from DWMBlurGlass easy.
 - `tools/preview`: the material in an ordinary window.
+- Port to Windows 11 build 26300 (see [Build 26300](#build-26300)), the table of which DWM functions
+  each build needs, and the layout check the extension runs inside DWM before changing anything.
+- The first versions put the LiquidGlass backdrop into `Section/BackdropMaterials.*`, which DWMBlurGlass
+  2.3.1 no longer uses: in DWM the backdrop factory had no LiquidGlass case and drew a flat, unblurred
+  colour. `data\extension.log` now also records errors inside DWM, which is how this was found.
+- Fixes to DWMBlurGlass code that affect every build:
+  - `class_method_cast` kept the converted address in a `static` of a function template, so every DWM
+    function of the same signature called the first one used (`CVisual::Unhide` instead of `Hide`,
+    `OnAccentPolicyUpdated` instead of `OnClipUpdated`, ...).
+  - When the extension decided not to start, its start-up thread called `FreeLibrary` on its own DLL
+    and carried on, returning into unloaded code and crashing DWM; it now uses
+    `FreeLibraryAndExitThread`.
+  - The system-backdrop "trick" around `UpdateNCAreaBackground` changed DWORD 200 of the window
+    *data* (and, from 22H2, put back a value it had never read); the field DWM reads belongs to the
+    window. The copy in the clone hook, which ran after DWM had cloned the window and never put the
+    value back, is removed.
+  - The command line and the settings window initialise COM (the Task Scheduler needs it; MiaoUI
+    used to do it).
+  - `GetClientAreaOffset` checks the client area's parent visual for null, as DWM does.
 
 The original README is in [docs/upstream](docs/upstream/README.md).
 

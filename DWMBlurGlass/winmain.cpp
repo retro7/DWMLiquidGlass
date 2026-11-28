@@ -14,19 +14,16 @@
  *
  * You should have received a copy of the GNU Lesser General Public License along with Foobar.
  * If not, see <https://www.gnu.org/licenses/lgpl-3.0.html>.
+ *
+ * Modified for DWMLiquidGlass: the MiaoUI interface is replaced by SettingsWindow.cpp, and the
+ * product names changed so it never collides with DWMBlurGlass.
 */
 #include "framework.h"
-#include "UIManager.h"
-#include "MainWindow.h"
+#include "SettingsWindow.h"
 #include "Helper/Helper.h"
 #include "MHostHelper.h"
-#include "Extend/ColorDisplay.h"
 #include <Knownfolders.h>
 #include <Shlobj.h>
-#include <minidumpapiset.h>
-#include "Helper/wil.h"
-
-using namespace Mui;
 
 int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 	_In_opt_ HINSTANCE hPrevInstance,
@@ -35,39 +32,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 {
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-#ifndef _DEBUG
-	if (!MDWMBlurGlass::IsRunasAdmin())
-		return 0;
-#endif
-
-	auto [locale, parentLocale] = MDWMBlurGlass::GetSystemLocaleAndParent();
-
-	if (!MDWMBlurGlass::LoadLanguageFileList() 
-		|| (!MDWMBlurGlass::LoadBaseLanguageString(locale) && !MDWMBlurGlass::LoadBaseLanguageString(parentLocale)
-		&& !MDWMBlurGlass::LoadBaseLanguageString(L"en-US")))
+	// started by the sign-in task: watch for dwm.exe and load the extension into it
+	if (lpCmdLine && _wcsicmp(lpCmdLine, L"runhost") == 0)
 	{
-		MessageBoxW(nullptr, L"初始化失败: 没有有效的语言文件 (Initialization failed: No valid language file).", L"error", MB_ICONERROR);
-		return 0;
-	}
-
-	PWSTR shfolder = nullptr;
-	if (SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &shfolder) == S_OK)
-	{
-		std::wstring path = shfolder;
-		CoTaskMemFree(shfolder);
-		std::wstring curpath = MDWMBlurGlass::Utils::GetCurrentDir();
-		if (curpath.length() >= path.length() && curpath.substr(0, path.length()) == path)
-		{
-			MessageBoxW(nullptr,
-				Helper::M_ReplaceString(MDWMBlurGlass::GetBaseLanguageString(L"initfail0"), L"{path}", curpath).c_str(),
-				L"Warning", MB_ICONWARNING | MB_TOPMOST);
-			return false;
-		}
-	}
-
-	if(lpCmdLine && _wcsicmp(lpCmdLine, L"runhost") == 0)
-	{
-		HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMBlurGlass_host_");
+		HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMLiquidGlass_host_");
 		if (GetLastError() == ERROR_ALREADY_EXISTS)
 		{
 			CloseHandle(hObject);
@@ -75,60 +43,45 @@ int APIENTRY wWinMain(_In_ HINSTANCE hInstance,
 		}
 		if (hObject)
 			ReleaseMutex(hObject);
-
 		MDWMBlurGlass::MHostStartProcess();
-
 		return 0;
 	}
 
-	HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMBlurGlass_");
+#ifndef _DEBUG // debug builds may run unelevated, to work on the window (as in DWMBlurGlass)
+	if (!MDWMBlurGlass::IsRunasAdmin())
+	{
+		MessageBoxW(nullptr, L"DWMLiquidGlass changes how Windows draws window frames and needs to run as administrator.",
+		            L"DWMLiquidGlass", MB_ICONWARNING);
+		return 0;
+	}
+#endif
+
+	// The sign-in task runs this program with administrator rights, so it must not live in a
+	// folder that the user (or anything the user runs) can change without them: kept from DWMBlurGlass.
+	PWSTR shfolder = nullptr;
+	if (SHGetKnownFolderPath(FOLDERID_Profile, 0, nullptr, &shfolder) == S_OK)
+	{
+		std::wstring path = shfolder;
+		CoTaskMemFree(shfolder);
+		std::wstring curpath = MDWMBlurGlass::Utils::GetCurrentDir();
+		if (curpath.length() >= path.length() && _wcsnicmp(curpath.c_str(), path.c_str(), path.length()) == 0)
+		{
+			MessageBoxW(nullptr, (L"Please move DWMLiquidGlass out of your user folder, for example to C:\\Program Files\\DWMLiquidGlass.\n\nCurrent folder: " + curpath).c_str(),
+			            L"DWMLiquidGlass", MB_ICONWARNING | MB_TOPMOST);
+			return 0;
+		}
+	}
+
+	HANDLE hObject = CreateMutexW(nullptr, FALSE, L"_DWMLiquidGlass_");
 	if (GetLastError() == ERROR_ALREADY_EXISTS)
 	{
 		CloseHandle(hObject);
+		if (HWND existing = FindWindowW(L"DWMLiquidGlassSettings", nullptr))
+			SetForegroundWindow(existing);
 		return 0;
 	}
 	if (hObject)
 		ReleaseMutex(hObject);
 
-	//初始化界面库 全局仅有一个MiaoUI类
-	MiaoUI engine;
-	std::wstring err;
-	if (!engine.InitEngine(err, MiaoUI::Render::Gdiplus))
-	{
-		MessageBoxW(nullptr, (MDWMBlurGlass::GetBaseLanguageString(L"inituifail0") + err).c_str(), L"error", MB_ICONERROR);
-		return 0;
-	}
-
-	auto context = engine.CreateWindowCtx({ 0,0,500,730 }, MiaoUI::MWindowType::NoTitleBar,
-		L"DWMBlurGlass " + MDWMBlurGlass::g_vernum, true, true, 0);
-	if(!context)
-	{
-		MessageBoxW(nullptr, MDWMBlurGlass::GetBaseLanguageString(L"inituifail1").c_str(), L"error", MB_ICONERROR);
-		return 0;
-	}
-
-	ColorDisplay::Register();
-
-	context->SetEventCallback(MDWMBlurGlass::MainWindow_EventProc);
-	context->SetEventSourceCallback(MDWMBlurGlass::MainWindow_SrcEventProc);
-	if(!context->InitWindow(MDWMBlurGlass::MainWindow_InitWindow, false))
-	{
-		delete context;
-		MessageBoxW(nullptr, MDWMBlurGlass::GetBaseLanguageString(L"inituifail2").c_str(), L"error", MB_ICONERROR);
-		return 0;
-	}
-
-	MDWMBlurGlass::ClearBaseLanguage();
-
-	//context->Base()->ShowDebugRect(true);
-	context->Base()->CenterWindow();
-	context->Base()->ShowWindow(true);
-
-
-	context->EventLoop();
-
-	MDWMBlurGlass::MainWindow_Destroy();
-	engine.UnInitEngine();
-
-	return 0;
+	return MDWMBlurGlass::RunSettingsWindow(hInstance);
 }

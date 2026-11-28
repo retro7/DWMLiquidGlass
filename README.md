@@ -1,175 +1,115 @@
-# DWMBlurGlass
-Add custom effects to the global system title bar, supports Windows 10 and Windows 11.
+# DWMLiquidGlass
 
-给全局系统标题栏添加自定义效果，支持win10和win11
-#
-[中文](/README_ZH.md) | [English](/README.md) | [italiano](/README_IT.md) | [français](/README_FR.md) | [Türkçe](/README_TR.md) | [español](/README_ES.md) | [German](/README_DE.md) | [Português Brasil](/README_PTBR.md) | [עברית](/README_HE.md) | [தமிழ்](/README_TA.md) | [Tiếng Việt](/README_VI.md)
+The Liquid Glass material on the title bars and frames of Windows windows.
 
-This project uses [LGNU V3 license](/COPYING.LESSER).
+DWMLiquidGlass is a **modified version of [DWMBlurGlass](https://github.com/Maplespe/DWMBlurGlass) by
+Maplespe** (LGPL-3.0). It uses DWMBlurGlass's way into the Desktop Window Manager and adds a LiquidGlass
+material whose values come from [liquid-glass-windows](https://github.com/retro7/liquid-glass-windows),
+where they were measured against screen recordings of iOS 27 (glass slider near "More Clear").
 
-## !!! Do not download DWMBlurGlass from anywhere else!!!!
-> [!WARNING]
-> We have discovered that someone is pretending to be us and posting DWMBlurGlass with a malicious code implant.
-> 
-> To avoid this kind of matter from happening again, please do not download the software from unofficial addresses!
-> 
-> **We also don't have any official Discord.**
-> 
-> We only distribute software on [Github](https://github.com/Maplespe/DWMBlurGlass/releases), [Bilibili](https://space.bilibili.com/87195798) and [winmoes](https://winmoes.com).
-> 
-> As well, any new versions for testing are pushed to the test branch first, rather than releasing binaries in advance.
+[ภาษาไทย](README.th.md)
 
-[![license](https://img.shields.io/github/license/Maplespe/DWMBlurGlass.svg)](https://www.gnu.org/licenses/lgpl-3.0.en.html)
-[![Github All Releases](https://img.shields.io/github/downloads/Maplespe/DWMBlurGlass/total.svg)](https://github.com/Maplespe/DWMBlurGlass/releases)
-[![GitHub release](https://img.shields.io/github/release/Maplespe/DWMBlurGlass.svg)](https://github.com/Maplespe/DWMBlurGlass/releases/latest)
-<img src="https://img.shields.io/badge/language-c++-F34B7D.svg"/>
-<img src="https://img.shields.io/github/last-commit/Maplespe/DWMBlurGlass.svg"/>  
+> **Status: experimental, step 1.** It builds and the material renders correctly in the preview
+> program, but it has **not yet been run inside DWM**. Try it in a virtual machine or on a spare PC
+> first.
 
-## Catalog
-- [Effects](#effects)
-- [Compatibility](#compatibility)
-- [Gallery](#gallery)
-- [Material Effects](#material-effects)
-  - [Blur](#blur)
-  - [Aero](#aero)
-  - [Acrylic](#acrylic)
-  - [Mica](#mica)
-  - [MicaAlt](#micaalt)
-- [How to use](#how-to-use)
-  - [Install](#install)
-  - [Uninstall](#uninstall)
-- [Language files](#language-files)
-- [Dependencies](#dependencies)
+## What it does, and what it does not
 
-## Effects
-* Adds a custom effect to the global system title bar.
-* Customizable global blur radius or title bar blur radius only.
-* Customizable title bar blend colors.
-* Customizable title bar text color.
-* Aero reflections and parallax effects are available.
-* Restore Windows 7 style titlebar button height.
-* Restore Windows 7 style titlebar button glow.
-* Support to enable blur effect for programs using old Windows 7 API DwmEnableBlurBehindWindow.
-* Supports `Blur`, `Aero`, `Acrylic`, and `Mica (Win11 only)` effects.
-* Individually customizable Light/Dark color mode automatic switching.
-* `CustomBlur`, `AccentBlur` and `SystemBackdrop` blurring methods are available.
-* Third-party theme support.
+| | |
+|---|---|
+| Changes | Title bars and frames that Windows draws itself: File Explorer, Notepad, Control Panel, Paint, Task Manager and other classic Win32 apps |
+| Does not change | Apps that draw their own title bar (browsers, VS Code, most Store / WinUI apps); the content inside windows, which apps paint opaque |
+| The material | A light blur of what is behind the window, a saturation boost, the glass colour mixed over it (dark glass: a 0.124 grey over 72 %), and a hairline of light on the top edge |
+| Not yet | **Refraction.** Windows.UI.Composition, which this step uses, cannot run custom shaders, so the bent, mirrored band along the rim that defines Liquid Glass is not there. Step 2 would add it inside DWM's own blur code |
 
-![image](./Screenshot/001701.png)
-![image](./Screenshot/10307.png)
+## Safety
 
-## Compatibility
-Supported as low as **Windows 10 2004** and as high as the **latest version of Windows 11** (Some blurring methods are not supported in Windows Insider versions).
+DWMLiquidGlass runs code **inside `dwm.exe`**, the process that draws the whole desktop, with administrator
+rights.
 
-Can be used with third party themes to further customize DWM.
+- If it crashes, DWM restarts (the screen flashes black). If DWM restarts again within 10 seconds, the host
+  stops loading it and asks whether to try again (kept from DWMBlurGlass).
+- It refuses to load while **DWMBlurGlass** is loaded, since both change the same functions. Uninstall
+  DWMBlurGlass and sign out and back in first.
+- It relies on Microsoft's symbol files for the exact build of Windows. After a Windows update, download
+  the symbols again. Functions missing from the symbols are skipped rather than guessed.
+- Keep it in a folder only administrators can change (for example `C:\Program Files\DWMLiquidGlass`):
+  a sign-in task runs it with administrator rights. It refuses to run from inside your user folder.
+- Some antivirus programs flag DLL injection.
 
-We do not modify the rendering logic of the application itself, which is completely different from the logic of MicaForEveryone and therefore maximizes compatibility with third-party programs.
+**If something goes wrong:** open the settings and press Uninstall. If the desktop is unusable, start in
+Safe Mode, rename or delete `DWMLiquidGlassExt.dll` in the DWMLiquidGlass folder, and restart. Then remove
+the sign-in task from an administrator command prompt:
 
-We reverse-analyzed DWM and created a custom blur method to bring stunning visual effects, but if you choose the "`SystemBackdrop`" blur method, it uses the system's publicly available interfaces and has the same effect as MicaForEveryone.
+```
+schtasks /delete /tn DWMLiquidGlass_Extend /f
+```
 
-Not recommended for use with MicaForEveryone, we do not guarantee compatibility with it.
+## Try the material without touching DWM
 
-Compatible with [ExplorerBlurMica](https://github.com/Maplespe/ExplorerBlurMica), works better together.
+`tools\preview\preview.exe` draws the same brush (same code, same settings file) in an ordinary window,
+over your wallpaper or a picture of your choice:
 
-Compatible with [TranslucentFlyouts](https://github.com/ALTaleX531/TranslucentFlyouts). (**It should be noted that even though this project is compatible with TF, EBMv2 is not fully compatible with TFv2**)
+```
+tools\preview\preview.exe [--config Build\x64\Release\data\config.ini] [--image picture.png] [--shot out.png]
+```
 
-## Gallery
-<details><summary><b>Windows 11</b></summary>
-  
-![image](./Screenshot/10307.png)
+## Install
 
-![image](./Screenshot/102134.png)
+1. Build (below), or put the release files in a folder such as `C:\Program Files\DWMLiquidGlass`.
+2. Run `DWMLiquidGlass.exe` (it asks for administrator rights).
+3. Press **Download symbols**: DWM's public symbols for your build of Windows come from Microsoft's
+   symbol server into `data\symbols`. The status line then shows how many of the DWM functions were found.
+4. Press **Install**. A sign-in task starts the host, which loads `DWMLiquidGlassExt.dll` into DWM.
+5. Adjust the sliders and press **Apply**. **Measured values** puts back the values from the recordings.
 
-- [x] Override DWMAPI mica effect (win11)
+| Setting | Meaning | Measured value |
+|---|---|---|
+| Frost (blur) | Gaussian blur of the backdrop, pixels | 3 |
+| Dark glass: colour over the backdrop | how much of the 0.124 grey covers what is behind | 72 % |
+| Light glass: colour over the backdrop | the same for light mode (white 0.97) | 61 % (estimate) |
+| Saturation | of what is seen through the glass | 135 % |
+| Edge light | the hairline along the top edge | 19 % |
 
-![image](./Screenshot/013521.png)
-</details>
+## Build
 
-<details><summary><b>Windows 10</b></summary>
+Visual Studio 2022 or later with the C++ workload and the Windows SDK. The WIL headers come from NuGet:
+`nuget restore DWMBlurGlass.sln`, or unpack `Microsoft.Windows.ImplementationLibrary 1.0.240122.1` into
+`packages\`. Then:
 
-![image](./Screenshot/001701.png)
+```
+build.bat
+```
 
-![image](./Screenshot/100750.png)
+Output: `Build\x64\Release\` (`DWMLiquidGlass.exe`, `DWMLiquidGlassExt.dll`, plus `dbghelp.dll` and
+`symsrv.dll` copied from the Windows SDK's Debugging Tools) and `tools\preview\preview.exe`.
 
-Using third-party themes
+## Changes from DWMBlurGlass
 
-- [x] Extend effects to borders (win10)
-- [x] Aero reflection effect
-- [x] Restore Win7 style titlebar button size
+Made in November 2026, on top of DWMBlurGlass 2.3.1 (the first commit of this repository is the unmodified
+source):
 
-![image](./Screenshot/025410.png)
+- New `LiquidGlass` effect type (`DWMBlurGlassExt/Backdrops/LiquidGlassBrush.hpp`,
+  `CLiquidGlassBackdrop` in `Section/BackdropMaterials.*`) and its settings `lgSaturation`, `lgEdgeLight`.
+  It is the default; the measured colours are the default blend colours.
+- Own names for the DLL, the exe, the sign-in task, the mutexes and the DWM message windows, so it never
+  talks to DWMBlurGlass; refuses to load next to it.
+- Safety fixes: DWM functions missing from the symbols are skipped instead of being hooked at the start of
+  the module; the extension unloads if the desktop manager cannot be found; `GetModuleOffset` checks its
+  bounds in entries rather than bytes.
+- Effect fixes: effects now report their number of properties (they reported their number of inputs),
+  missing properties are reported instead of throwing across COM, the colour-matrix effect passes all 20
+  values and lives in the extension's namespace.
+- The MiaoUI settings interface is replaced by a small Win32 window (`DWMBlurGlass/SettingsWindow.cpp`),
+  so no UI library is needed; the optional VC-LTL and import-helper packages were dropped. The original
+  interface sources (`MainWindow`, `UIManager`, `Page`, `Extend`, `pugixml`, `uiproject`, `Languagefiles`)
+  are still in the tree, unchanged and not built, to keep merging from DWMBlurGlass easy.
+- `tools/preview`: the material in an ordinary window.
 
-</details>
+The original README is in [docs/upstream](docs/upstream/README.md).
 
-## Material Effects
-### Blur
-> Basic pure blur. Nothing special.
+## License
 
-![image](./Screenshot/blur.png)
-
-### Aero
-> Windows 7's glass effect, with saturation and exposure effects on the background when a window is inactive.
-
-![image](./Screenshot/aero.png)
-
-![image](./Screenshot/aero_inactive.png)
-
-### Acrylic
-> The acrylic recipe: background, blur, exclusion blend, saturation, color/tint overlay and noise.
-
-![image](./Screenshot/acrylic.png)
-
-### Mica
-> The Mica recipe: blurred wallpaper, saturation and color/tint overlay.
-
-![image](./Screenshot/mica.png)
-
-### MicaAlt
-All of the above effects can be customized to blend colors.
-
-MicaAlt is Mica with a grayish tone, you can modify the blend color by yourself to get the MicaAlt effect.
-
-## How to use
-
-### Install
-1. Download the compiled program archive from the [Release](https://github.com/Maplespe/DWMBlurGlass/releases) page.
-2. Unzip it to a location such as "`C:\Program Files`".
-<details><summary><b>3. Run the DWMBlurGlass.exe GUI program and click Install.</b></summary>
-
-![image](./Screenshot/012746.png)
-
->If nothing happens when you click Install, then you need to click on the Symbols page and click Download.
-
->**You may receive a notification about missing symbols in the future, especially after system updates.**
-
-![image](./Screenshot/012924.png)
-
-</details>
-
-### Uninstall
-1. Run the DWMBlurGlass.exe GUI program and click Uninstall.
-2. Delete relevant files
-
-## Language files
-We offer several languages, such as English, Simplified Chinese, Spanish, Portuguese and more.
-If you would like to help us translate into other languages, please see below for language file formats.
-
-1. First, you need to fork this repository and clone it locally.
-2. Open the "`Languagefiles`" folder and select an existing language such as "`en-US.xml`" and make a copy.
-3. Rename the code to the name of the [target language](https://learn.microsoft.com/en-us/windows/win32/intl/locale-names) and open the xml file in your favorite text editor.
-4. In the second line, in the "`local`" field, change it to your target language code, which should be the same as the filename (without the .xml extension).
-5. You can put your name in the "`author`" field.
-6. Next, please translate the field values in the xml format (be careful not to translate the field names) The correct format is:`<config>Config</config>` to `<config>xxxx</config>`.
-7. Save your file when finished and copy it to the "data\lang" directory in the folder where the DWMBlurGlass.exe program is located.
-8. Next, open DWMBlurGlass.exe and test the language file to see if it works correctly. If it doesn't, check the language code settings and check that the file conforms to the xml format specification.
-9. Finally, commit the file to your own forked repository and send a pull request to the main branch of the project.
-10. After the request is approved, your file will be released with a future software update.
-   
-
-## Dependencies
-* [MiaoUI Lite interface library v2](https://github.com/Maplespe/MiaoUILite)
-* [AcrylicEverywhere](https://github.com/ALTaleX531/AcrylicEverywhere) - Separate upstream implementation of the CustomBlur method, thanks to ALTaleX for research and support.
-* [minhook](https://github.com/m417z/minhook)
-* [pugixml](https://github.com/zeux/pugixml)
-* [VC_LTL](https://github.com/Chuyu-Team/VC-LTL5)
-* [Windows Implementation Libraries](https://github.com/Microsoft/wil)
+GNU Lesser General Public License v3.0, like DWMBlurGlass: see [COPYING.LESSER](COPYING.LESSER) and
+[LICENSE.txt](LICENSE.txt) (the GPL text the LGPL refers to). DWMBlurGlass is Copyright (C) 2023-2025
+Maplespe. The material values come from liquid-glass-windows (MIT).

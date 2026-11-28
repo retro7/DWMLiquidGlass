@@ -363,3 +363,9 @@ MigrationBackup/
 FodyWeavers.xsd
 /Tools
 /.sublime
+
+# DWMLiquidGlass
+tools/preview/obj/
+tools/preview/*.exe
+tools/preview/preview_*.txt
+tools/preview/*.png

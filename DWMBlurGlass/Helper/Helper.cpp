@@ -30,7 +30,6 @@
 
 namespace MDWMBlurGlass
 {
-	using namespace Mui;
 	using namespace winrt;
 
 	auto constexpr g_extTaskName = L"DWMLiquidGlass_Extend";

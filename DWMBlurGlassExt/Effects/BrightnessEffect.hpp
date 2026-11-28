@@ -1,7 +1,7 @@
 ﻿#pragma once
 #include "ColorMatrixEffect.hpp"
 
-namespace AcrylicEverywhere
+namespace MDWMBlurGlassExt
 {
 	class BrightnessEffect : public ColorMatrixEffect
 	{

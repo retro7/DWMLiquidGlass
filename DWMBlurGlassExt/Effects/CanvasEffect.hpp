@@ -68,7 +68,12 @@ namespace MDWMBlurGlassExt
 		{
 			if (count)
 			{
-				*count = static_cast<UINT>(m_effectSources.size());
+				// DWMLiquidGlass: the number of properties (D2D property indices are 0..n-1), not
+				// the number of inputs as before
+				UINT n = 0;
+				for (const auto& [index, value] : m_properties)
+					n = (std::max)(n, static_cast<UINT>(index) + 1);
+				*count = n;
 				return S_OK;
 			}
 
@@ -81,7 +86,14 @@ namespace MDWMBlurGlassExt
 				return E_POINTER;
 			}
 
-			*value = m_properties.at(index).as<ABI::Windows::Foundation::IPropertyValue>().detach();
+			// DWMLiquidGlass: report a missing property instead of throwing across the COM boundary
+			auto it = m_properties.find(index);
+			if (it == m_properties.end())
+			{
+				*value = nullptr;
+				return E_BOUNDS;
+			}
+			*value = it->second.as<ABI::Windows::Foundation::IPropertyValue>().detach();
 			return S_OK;
 		}
 		IFACEMETHOD(GetNamedPropertyMapping)(LPCWSTR name, UINT* index, NamedProperty::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) override
@@ -152,7 +164,8 @@ namespace MDWMBlurGlassExt
 		}
 		auto BoxValue(const D2D1_MATRIX_5X4_F& value)
 		{
-			return winrt::Windows::Foundation::PropertyValue::CreateSingleArray(value.m[0]).as<winrt::Windows::Foundation::IPropertyValue>();
+			// DWMLiquidGlass: all 20 values (value.m[0] alone is only the first row)
+			return winrt::Windows::Foundation::PropertyValue::CreateSingleArray(winrt::array_view<const float>{ &value.m[0][0], 20u }).as<winrt::Windows::Foundation::IPropertyValue>();
 		}
 		template <size_t size>
 		auto BoxValue(float(&value)[size])

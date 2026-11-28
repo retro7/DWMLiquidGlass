@@ -18,6 +18,17 @@
 #pragma once
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <Mui.h>
+#include <string>
+#include <string_view>
+#include <functional>
+#include <memory>
+#include <algorithm>
+#include <unordered_map>
+#include <thread>
+#include <vector>
+
+// DWMLiquidGlass: MiaoUI is not used; these are the two integer types the helpers took from it
+using _m_long = long;
+using _m_size = size_t;
 
 #define _MNAME(x) control->GetName() == x
